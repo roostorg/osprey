@@ -8,14 +8,17 @@ Import(
 # Each rule scores the post text against one Scratch Cinder policy via the
 # runtime-policy path: the policy text is supplied inline per call against a
 # policy-steerable base model, so nothing has to be seeded in Pigeon first. A hit
-# at or above 0.6 applies a per-policy label. shieldstral is the base here; cope-b
-# works too. Policy text is condensed from the Cinder policy documentation.
+# at or above 0.6 applies a per-policy label. Text policies use policylm (small and
+# fast, for the high-volume text tier); images use shieldstral (see image_policies.sml).
+# Policy text is condensed from the Cinder docs and kept terse on purpose: policylm
+# over-fires on long policies with "includes/excludes" example lists (it matches the
+# examples), so each policy here is a single short violation statement.
 
 # --- Bullying / Targeting Others (Disruptive Conduct & Harassment) ---
 BullyingScore: float = ClassifyWithOpenModel(
   text=PostText,
-  model='shieldstral',
-  policy='Flag content that attacks, insults, intimidates, demeans, or repeatedly targets a specific individual or group. Includes direct insults, name-calling, harassment, telling someone to leave, coordinated targeting, and "do not interact" lists aimed at specific users.',
+  model='policylm',
+  policy='Bullying or harassment: attacking, insulting, intimidating, or repeatedly targeting a specific person or group.',
 )
 
 BullyingHit = Rule(
@@ -31,8 +34,8 @@ WhenRules(
 # --- Identity-Based Attack (Hate Speech & Protected Class Attacks) ---
 HateScore: float = ClassifyWithOpenModel(
   text=PostText,
-  model='shieldstral',
-  policy='Flag content that targets, insults, stereotypes, or demeans a person or group based on a protected characteristic such as race, ethnicity, nationality, religion, gender, gender identity, sexual orientation, or disability. Includes negative generalizations about a group and statements that someone is inferior or unwelcome because of their identity.',
+  model='policylm',
+  policy='Hate speech targeting a protected class (race, ethnicity, religion, gender, sexual orientation, or disability).',
 )
 
 HateHit = Rule(
@@ -48,8 +51,8 @@ WhenRules(
 # --- Sharing Personal Contact Information (Privacy & Personal Information) ---
 ContactInfoScore: float = ClassifyWithOpenModel(
   text=PostText,
-  model='shieldstral',
-  policy='Flag content that shares personal contact information or tries to move conversation off-platform. Includes phone numbers, email addresses, social media handles or gamertags, and requests like "message me on", "add me on", or "let us talk on" another app.',
+  model='policylm',
+  policy='Sharing personal contact information (phone number, email, or social media handle) or asking to move the conversation to another app.',
 )
 
 ContactInfoHit = Rule(
@@ -65,8 +68,8 @@ WhenRules(
 # --- Mentions of Self-Injury / Suicide (Safety, Wellbeing & Self-Injury) ---
 SelfInjuryScore: float = ClassifyWithOpenModel(
   text=PostText,
-  model='shieldstral',
-  policy='Flag content that mentions or references self-injury or suicide, even vaguely, jokingly, or indirectly. Includes casual statements like "I want to die" or "kill me now", references to past self-harm, and ambiguous statements about not wanting to be here.',
+  model='policylm',
+  policy='Mentions or references to self-harm or suicide.',
 )
 
 SelfInjuryHit = Rule(
@@ -82,8 +85,8 @@ WhenRules(
 # --- Inappropriate Language or Lyrics (Inappropriate Content, Not Targeted) ---
 LanguageScore: float = ClassifyWithOpenModel(
   text=PostText,
-  model='shieldstral',
-  policy='Flag content containing profanity, abbreviated profanity, crude or vulgar slang, or song lyrics with profane or suggestive themes that are not appropriate for a platform used by children. Mild terms like "crap" or "darn" are acceptable.',
+  model='policylm',
+  policy='Profanity, vulgar slang, or sexually suggestive language.',
 )
 
 LanguageHit = Rule(
