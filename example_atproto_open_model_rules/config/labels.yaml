@@ -19,3 +19,15 @@ labels:
     valid_for: [UserId]
     connotation: negative
     description: Post flagged for the Scratch inappropriate-language policy.
+  scratch-media-reveal:
+    valid_for: [UserId]
+    connotation: negative
+    description: Image flagged for the Scratch media-reveal policy (shows a real person / identifiable info).
+  scratch-hate-symbols:
+    valid_for: [UserId]
+    connotation: negative
+    description: Image flagged for the Scratch hate-symbols policy.
+  scratch-inappropriate-image:
+    valid_for: [UserId]
+    connotation: negative
+    description: Image flagged for the Scratch inappropriate-imagery policy.

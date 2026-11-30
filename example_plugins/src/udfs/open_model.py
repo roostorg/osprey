@@ -63,20 +63,27 @@ def _timeout_seconds() -> float:
     return CONFIG.instance().get_float('PIGEON_TIMEOUT_SECONDS', 10.0)
 
 
-def classify(text: str, model: str, policy: str | None = None) -> float:
-    """Score ``text`` against a Pigeon model and return the verdict score in [0, 1].
+def classify(text: str, model: str, policy: str | None = None, media_url: str | None = None) -> float:
+    """Score content against a Pigeon model and return the verdict score in [0, 1].
 
-    When ``policy`` is given, Pigeon runs the base ``model`` against that policy text
-    at request time. When it is omitted, ``model`` names a policy bound server-side.
+    ``text`` and/or ``media_url`` carry the content to judge; pass ``media_url`` to
+    score an image against a multimodal base (e.g. shieldstral), optionally with
+    ``text`` as a caption. When ``policy`` is given, Pigeon runs the base ``model``
+    against that policy text at request time; when omitted, ``model`` names a policy
+    bound server-side.
 
     Raises:
         ExpectedUdfException: on transport noise (timeout, connection refused). The
             signal is skipped quietly so the rule still evaluates without it.
         ExternalServiceException: when Pigeon rejects the request (e.g. unknown
-            model) or returns a body we cannot read a score from. These are
-            well-formed-but-broken contracts the rule author needs to see.
+            model, or an image sent to a text-only base) or returns a body we cannot
+            read a score from. These are well-formed-but-broken contracts the rule
+            author needs to see.
     """
-    payload: dict[str, object] = {'model': model, 'input': {'text': text}}
+    model_input: dict[str, object] = {'text': text}
+    if media_url is not None:
+        model_input['mediaUrl'] = media_url
+    payload: dict[str, object] = {'model': model, 'input': model_input}
     if policy is not None:
         payload['policy'] = policy
 
@@ -115,6 +122,9 @@ class ClassifyWithOpenModelArguments(ArgumentsBase):
     policy: str | None = None
     """Policy text to apply at request time. Omit to use a server-side pre-bound policy."""
 
+    media_url: str | None = None
+    """URL of an image to score against a multimodal base (e.g. shieldstral)."""
+
 
 class ClassifyWithOpenModel(UDFBase[ClassifyWithOpenModelArguments, float]):
     """Score content against a Pigeon open-model policy, returning a float in [0, 1]."""
@@ -123,4 +133,9 @@ class ClassifyWithOpenModel(UDFBase[ClassifyWithOpenModelArguments, float]):
     execute_async = True
 
     def execute(self, execution_context: ExecutionContext, arguments: ClassifyWithOpenModelArguments) -> float:
-        return classify(text=arguments.text, model=arguments.model, policy=arguments.policy)
+        return classify(
+            text=arguments.text,
+            model=arguments.model,
+            policy=arguments.policy,
+            media_url=arguments.media_url,
+        )

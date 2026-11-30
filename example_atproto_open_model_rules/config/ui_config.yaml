@@ -10,3 +10,7 @@ ui_config:
         - ContactInfoScore
         - SelfInjuryScore
         - LanguageScore
+        - ImageUrl
+        - MediaRevealScore
+        - HateSymbolScore
+        - InappropriateImageScore

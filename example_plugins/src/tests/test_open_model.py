@@ -64,6 +64,21 @@ def test_runtime_policy_includes_policy_text(monkeypatch: pytest.MonkeyPatch) ->
     }
 
 
+def test_media_url_is_sent_in_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured = _capture_post(monkeypatch, _FakeResponse(200, {'results': [{'label': 'verdict', 'score': 0.7}]}))
+
+    score = open_model.classify(
+        text='', model='shieldstral', policy='Flag violent imagery.', media_url='https://cdn.test/a.jpg'
+    )
+
+    assert score == pytest.approx(0.7)
+    assert captured['json'] == {
+        'model': 'shieldstral',
+        'input': {'text': '', 'mediaUrl': 'https://cdn.test/a.jpg'},
+        'policy': 'Flag violent imagery.',
+    }
+
+
 @pytest.mark.parametrize('error', [requests.ConnectTimeout(), requests.ConnectionError()])
 def test_transport_error_is_skipped_quietly(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
     _capture_post(monkeypatch, error)
