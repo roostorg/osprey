@@ -1,0 +1,12 @@
+ui_config:
+  default_summary_features:
+    - actions: ['*']
+      features: [UserId]
+    - actions: ['create_post', 'update_post']
+      features:
+        - PostText
+        - BullyingScore
+        - HateScore
+        - ContactInfoScore
+        - SelfInjuryScore
+        - LanguageScore

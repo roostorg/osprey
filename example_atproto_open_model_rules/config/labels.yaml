@@ -1,0 +1,21 @@
+labels:
+  scratch-bullying:
+    valid_for: [UserId]
+    connotation: negative
+    description: Post flagged for the Scratch bullying / targeting-others policy.
+  scratch-hate:
+    valid_for: [UserId]
+    connotation: negative
+    description: Post flagged for the Scratch identity-based attack policy.
+  scratch-contact-info:
+    valid_for: [UserId]
+    connotation: negative
+    description: Post flagged for the Scratch personal-contact-information policy.
+  scratch-self-injury:
+    valid_for: [UserId]
+    connotation: negative
+    description: Post flagged for the Scratch self-injury / suicide mention policy.
+  scratch-inappropriate-language:
+    valid_for: [UserId]
+    connotation: negative
+    description: Post flagged for the Scratch inappropriate-language policy.

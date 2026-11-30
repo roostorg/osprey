@@ -1,0 +1,42 @@
+# Runs Osprey against the live Bluesky JetStream firehose with the Scratch Cinder
+# policy rules, scoring each post through Pigeon via the ClassifyWithOpenModel UDF.
+# Stacks on top of the main compose file AND the atproto overlay (which provides the
+# JetStream input stream):
+#
+#   docker compose \
+#     -f docker-compose.yaml \
+#     -f docker-compose.atproto.yaml \
+#     -f docker-compose.atproto-open-model.yaml up -d
+#
+# Pigeon is expected on the host (PIGEON_ENV=development PIGEON_PROVIDER=mock
+# PIGEON_SEED_MODELSPECS=1 uv run pigeon, port 8900). The mock provider keeps up with
+# the firehose; the real router (~230 ms/classify) does not, so use it only for spot
+# checks. WANTED_COLLECTIONS is narrowed to posts so only text records are scored.
+#
+# The example_plugins mount makes the local ClassifyWithOpenModel UDF live without an
+# image rebuild (it is installed editable).
+services:
+  osprey-worker:
+    environment:
+      OSPREY_RULES_PATH: /osprey/example_atproto_open_model_rules
+      OSPREY_JETSTREAM_WANTED_COLLECTIONS: app.bsky.feed.post
+      PIGEON_URL: http://host.docker.internal:8900
+      PIGEON_TOKEN: dev-token
+      PIGEON_TIMEOUT_SECONDS: "10.0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./example_atproto_open_model_rules:/osprey/example_atproto_open_model_rules
+      - ./example_plugins:/osprey/example_plugins
+
+  osprey-ui-api:
+    environment:
+      OSPREY_RULES_PATH: /osprey/example_atproto_open_model_rules
+      PIGEON_URL: http://host.docker.internal:8900
+      PIGEON_TOKEN: dev-token
+      PIGEON_TIMEOUT_SECONDS: "10.0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./example_atproto_open_model_rules:/osprey/example_atproto_open_model_rules
+      - ./example_plugins:/osprey/example_plugins
