@@ -17,7 +17,6 @@ from osprey.worker.lib.singletons import LABELS_PROVIDER
 from osprey.worker.lib.storage.bulk_label_task import BASE_DELAY_SECONDS, MAX_ATTEMPTS, BulkLabelTask
 from osprey.worker.lib.storage.labels import LabelsProvider
 from osprey.worker.sinks.sink.input_stream import BaseInputStream
-from osprey.worker.sinks.sink.output_sink_utils.models import OspreyBulkJobAnalyticsEvent
 from osprey.worker.ui_api.osprey.lib.druid import PeriodData, TopNDruidQuery, TopNPoPResponse
 from tenacity import RetryCallState, retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
@@ -68,13 +67,11 @@ class BulkLabelSink(BaseSink):
         input_stream: BaseInputStream[BulkLabelTask],
         labels_provider: LabelsProvider,
         engine: OspreyEngine,
-        analytics_publisher: BasePublisher,
     ):
         self._input_stream = input_stream
         self._labels_provider = labels_provider
         self._engine = engine
         self._metric_tags = [f'sink:{self.__class__.__name__}']
-        self._analytics_publisher = analytics_publisher
 
     def run(self) -> None:
         for task in self._input_stream:
@@ -316,24 +313,6 @@ class BulkLabelSink(BaseSink):
             entity = EntityT(type=entity_type, id=entity_id)
             self._apply_label_mutations(entity, task)
 
-        self._send_bulk_job_analytics(task)
-
-    def _send_bulk_job_analytics(self, task: BulkLabelTask) -> None:
-        assert isinstance(task.id, int)
-        assert isinstance(task.label_name, str)
-        assert isinstance(task.label_reason, str)
-        assert isinstance(task.total_entities_to_label, int)
-        assert isinstance(task.no_limit, bool)
-        analytics_properties = OspreyBulkJobAnalyticsEvent(
-            task_id=str(task.id),
-            total_entities_to_label=task.total_entities_to_label,
-            label_name=task.label_name,
-            label_reason=task.label_reason,
-            no_limit=task.no_limit,
-            expiration_date=task.label_expiry.isoformat() if task.label_expiry else None,
-        )
-        self._analytics_publisher.publish(analytics_properties)
-
     def _apply_label_mutations(self, entity: EntityT[Any], task: BulkLabelTask) -> None:
         def _log_before_sleep(retry_state: RetryCallState) -> None:
             assert isinstance(task.entities_labeled, int)
@@ -385,7 +364,6 @@ class BulkLabelSink(BaseSink):
     def rollback_task_effects(
         cls,
         engine: OspreyEngine,
-        analytics_publisher: BasePublisher,
         webhooks_publisher: BasePublisher,
         task: BulkLabelTask,
         include_ids: set[str] | None = None,
@@ -500,4 +478,4 @@ class BulkLabelSink(BaseSink):
         )
 
     def stop(self):
-        return self._analytics_publisher.stop()
+        pass
