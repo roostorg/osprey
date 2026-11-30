@@ -17,6 +17,10 @@ For more information about each release including git tags and artifacts, see [R
 - One-click demo in GitHub Codespaces, with sample data flowing ([#593](https://github.com/roostorg/osprey/pull/593) by [@reitblatt](https://github.com/reitblatt))
 - Rules Visualizer zoom controls, including zooming out past the whole-graph fit ([#509](https://github.com/roostorg/osprey/pull/509) by [@austin-ayers](https://github.com/austin-ayers))
 
+### Removed
+
+- Unnecessary Pub/Sub product analytics events from the Rules Visualizer and bulk labeling; neither feature's behavior changed. ([#680](https://github.com/roostorg/osprey/pull/680) by [@emma-green](https://github.com/emma-green))
+
 ### Fixed
 
 - `ParseInt` UDF can be called from rules again ([#588](https://github.com/roostorg/osprey/pull/588) by [@NopeCharon](https://github.com/NopeCharon))
