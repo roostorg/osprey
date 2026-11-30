@@ -24,6 +24,7 @@ For more information about each release including git tags and artifacts, see [R
 ### Removed
 
 - Unused `PUBSUB_OSPREY_WEBHOOKS_PROJECT_ID` and `PUBSUB_OSPREY_WEBHOOKS_TOPIC_ID` environment variables ([#670](https://github.com/roostorg/osprey/pull/670) by [@momolly1024](https://github.com/momolly1024))
+- Unnecessary Pub/Sub product analytics events from the Rules Visualizer and bulk labeling; neither feature's behavior changed. ([#680](https://github.com/roostorg/osprey/pull/680) by [@emma-green](https://github.com/emma-green))
 
 ### Fixed
 
