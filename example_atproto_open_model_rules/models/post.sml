@@ -15,10 +15,15 @@ Rkey: str = JsonData(
 )
 
 # record.text is absent on image-only posts and non-post records; fall back to an
-# empty string so the classify UDF always gets a str (empty text scores low).
+# empty string so the classify UDF always gets a str.
 PostTextRaw: Optional[str] = JsonData(
   path='$.commit.record.text',
   required=False,
 )
 
 PostText: str = ResolveOptional(optional_value=PostTextRaw, default_value='')
+
+# Image-only / embed-only posts carry no text; scoring an empty string produces
+# spurious verdicts, so gate the policy rules on there being text to classify.
+# (Image content is not scored yet; see the open-model UDF notes.)
+HasText = StringLength(s=PostText) > 0
