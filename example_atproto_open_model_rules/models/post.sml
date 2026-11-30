@@ -8,6 +8,12 @@ Collection: str = JsonData(
   required=False,
 )
 
+# Record key; with the DID it builds the post's at:// URI and bsky.app URL for review.
+Rkey: str = JsonData(
+  path='$.commit.rkey',
+  required=False,
+)
+
 # record.text is absent on image-only posts and non-post records; fall back to an
 # empty string so the classify UDF always gets a str (empty text scores low).
 PostTextRaw: Optional[str] = JsonData(
