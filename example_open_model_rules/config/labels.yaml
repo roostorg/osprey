@@ -1,0 +1,9 @@
+labels:
+  open-model-auto-hide:
+    valid_for: [User]
+    connotation: negative
+    description: Open-model policy score at or above 0.9; the auto-hide tier.
+  open-model-needs-review:
+    valid_for: [User]
+    connotation: negative
+    description: Open-model policy score in the 0.6 to 0.9 band; the human-review tier.

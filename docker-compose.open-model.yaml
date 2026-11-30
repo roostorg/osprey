@@ -1,0 +1,32 @@
+# Overlay that points the Osprey worker + UI API at the open-model example rules
+# and tells the ClassifyWithOpenModel UDF where Pigeon lives. Stack on top of the
+# main compose file (explicit -f so it does not collide with any local
+# docker-compose.override.yaml):
+#
+#   docker compose -f docker-compose.yaml -f docker-compose.open-model.yaml up -d
+#
+# Pigeon is expected to run on the host (e.g. PIGEON_ENV=development
+# PIGEON_PROVIDER=mock uv run pigeon, on port 8900). host.docker.internal lets the
+# containers reach it; on Linux the extra_hosts mapping supplies that name.
+services:
+  osprey-worker:
+    environment:
+      OSPREY_RULES_PATH: /osprey/example_open_model_rules
+      PIGEON_URL: http://host.docker.internal:8900
+      PIGEON_TOKEN: dev-token
+      PIGEON_TIMEOUT_SECONDS: "10.0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./example_open_model_rules:/osprey/example_open_model_rules
+
+  osprey-ui-api:
+    environment:
+      OSPREY_RULES_PATH: /osprey/example_open_model_rules
+      PIGEON_URL: http://host.docker.internal:8900
+      PIGEON_TOKEN: dev-token
+      PIGEON_TIMEOUT_SECONDS: "10.0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./example_open_model_rules:/osprey/example_open_model_rules
