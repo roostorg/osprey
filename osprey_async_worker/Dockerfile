@@ -57,9 +57,6 @@ RUN pip install --upgrade pip uv && \
     uv sync --locked --python=$(which python3.11) && \
     pip cache purge && uv cache clean
 
-# https://tld.readthedocs.io/en/latest/#update-the-list-of-tld-names
-RUN . .venv/bin/activate && update-tld-names
-
 # Add source code after dependencies are installed
 ADD example_rules /osprey/example_rules
 ADD osprey_worker /osprey/osprey_worker

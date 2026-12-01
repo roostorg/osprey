@@ -54,6 +54,16 @@ def test_accepts_json_data_email_empty(execute: ExecuteFunction) -> None:
         ({'email': 'e@me.example.co.uk'}, 'example.co.uk'),
         ({'email': '@example'}, 'example'),
         ({'email': 'blah@test.notarealtld'}, 'test.notarealtld'),
+        ({'email': 'x@mail.example.co.uk'}, 'example.co.uk'),
+        # Private suffixes count as suffixes
+        ({'email': 'bob@alice.github.io'}, 'alice.github.io'),
+        ({'email': 'bob@mail.alice.github.io'}, 'alice.github.io'),
+        ({'email': 'Bob@Alice.GitHub.IO'}, 'alice.github.io'),
+        # No registrable domain: the lowercased domain is returned as-is
+        ({'email': 'x@co.uk'}, 'co.uk'),
+        ({'email': 'x@github.io'}, 'github.io'),
+        ({'email': 'x@LocalHost'}, 'localhost'),
+        ({'email': 'x@192.168.0.1'}, '192.168.0.1'),
     ],
 )
 def test_invalid_email_addresses(

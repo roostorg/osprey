@@ -17,12 +17,17 @@ For more information about each release including git tags and artifacts, see [R
 - One-click demo in GitHub Codespaces, with sample data flowing ([#593](https://github.com/roostorg/osprey/pull/593) by [@reitblatt](https://github.com/reitblatt))
 - Rules Visualizer zoom controls, including zooming out past the whole-graph fit ([#509](https://github.com/roostorg/osprey/pull/509) by [@austin-ayers](https://github.com/austin-ayers))
 
+### Changed
+
+- Worker image builds no longer download the Public Suffix List ([#682](https://github.com/roostorg/osprey/pull/682) by [@reitblatt](https://github.com/reitblatt))
+
 ### Removed
 
 - Unused `PUBSUB_OSPREY_WEBHOOKS_PROJECT_ID` and `PUBSUB_OSPREY_WEBHOOKS_TOPIC_ID` environment variables ([#670](https://github.com/roostorg/osprey/pull/670) by [@momolly1024](https://github.com/momolly1024))
 
 ### Fixed
 
+- `DomainChopper`, `DomainTld` and `EmailDomain` no longer mangle or reject full URLs and malformed domains ([#682](https://github.com/roostorg/osprey/pull/682) by [@reitblatt](https://github.com/reitblatt))
 - `ParseInt` UDF can be called from rules again ([#588](https://github.com/roostorg/osprey/pull/588) by [@NopeCharon](https://github.com/NopeCharon))
 - Timeseries chart now follows dark mode ([#366](https://github.com/roostorg/osprey/issues/366), [#549](https://github.com/roostorg/osprey/pull/549) by [@26wv](https://github.com/26wv))
 - `osprey-cli` no longer crashes at import with gevent's "cannot release un-acquired lock" ([#574](https://github.com/roostorg/osprey/pull/574) by [@reitblatt](https://github.com/reitblatt))

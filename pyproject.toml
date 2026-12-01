@@ -65,7 +65,7 @@ common = [
     "sqlalchemy-utils==0.41.1",
     "tenacity==9.2.1",
     "tink==1.15.0",
-    "tld==0.12.7",
+    "tldextract==5.4.0",
     "traitlets==5.14.3",
     "typing-extensions==4.12.2",
     "typing-inspect==0.9.0",

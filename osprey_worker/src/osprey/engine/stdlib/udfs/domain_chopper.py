@@ -1,9 +1,7 @@
-from typing import cast
-
 from osprey.engine.executor.execution_context import ExpectedUdfException
-from tld import get_tld
 
 from ._prelude import ArgumentsBase, ConstExpr, ExecutionContext, UDFBase
+from ._public_suffix import EXTRACTOR
 from .categories import UdfCategories
 
 
@@ -19,26 +17,18 @@ class DomainChopper(UDFBase[DomainChopperArguments, list[str]]):
     category = UdfCategories.DNS
 
     @staticmethod
-    def _get_fld(domain) -> str:
-        normalized_domain = ''
+    def _get_fld(domain: str) -> str:
+        extracted = EXTRACTOR(domain)
 
-        # extract the TLD from the available domain
-        tld = get_tld(domain, fail_silently=True, fix_protocol=True)
-
-        if not tld:
+        if not extracted.suffix:
             raise ExpectedUdfException(f'No TLD found for domain {domain}')
 
-        # if tld is present remove it from the remaining hostname
-        if tld and tld != domain:
-            tld = cast(str, tld)  # mypy isn't quite smart enough to infer this
-            without_tld = domain[: -(len(tld) + 1)]
-            # create a list of the available hostname and possible subdomains and then fetch the last one
-            subdomains = without_tld.split('.')
-            hostname = subdomains[-1]
-            normalized_domain = f'{hostname}.{tld}'
+        # The input is itself a public suffix (e.g. `co.uk`), so it has no registrable domain.
+        if not extracted.domain:
+            return ''
 
-        # return fld for given domain
-        return normalized_domain
+        # Only the suffix is lowercased, matching the `tld` library this replaced.
+        return f'{extracted.domain}.{extracted.suffix.lower()}'
 
     def execute(self, execution_context: ExecutionContext, arguments: DomainChopperArguments) -> list[str]:
         normalized_result = []

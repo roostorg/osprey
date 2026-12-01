@@ -1,9 +1,7 @@
-from typing import cast
-
 from osprey.engine.executor.execution_context import ExpectedUdfException
-from tld import get_tld
 
 from ._prelude import ArgumentsBase, ExecutionContext, UDFBase
+from ._public_suffix import EXTRACTOR
 from .categories import UdfCategories
 
 
@@ -25,12 +23,10 @@ class EmailDomain(UDFBase[Arguments, str]):
         if not normalized_domain:
             raise ExpectedUdfException()
 
-        tld = get_tld(normalized_domain, fail_silently=True, fix_protocol=True)
-        if tld is not None and tld != normalized_domain:
-            tld = cast(str, tld)  # mypy isn't quite smart enough to infer this
-            without_tld = normalized_domain[: -(len(tld) + 1)]
-            top_subdomain = without_tld.split('.')[-1]
-            normalized_domain = f'{top_subdomain}.{tld}'
+        # Fall back to the whole domain when it has no known public suffix, or is itself one.
+        extracted = EXTRACTOR(normalized_domain)
+        if extracted.suffix and extracted.domain:
+            return extracted.top_domain_under_public_suffix
 
         return normalized_domain
 
