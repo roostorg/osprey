@@ -66,7 +66,9 @@ def json_object_body(flask_request: Request) -> dict[str, Any]:
     satisfied, and a required one produces pydantic's own error without this function
     having an opinion about it.
 
-    GET, HEAD and DELETE carry no body, so anything sent on one is not read at all.
+    The exception is GET, HEAD and DELETE: a body on one has no defined meaning (RFC
+    9110) and may be stripped in transit, so anything sent on one is ignored rather than
+    read. An endpoint that needs a body should not use one of these methods.
     """
     if flask_request.method in _BODYLESS_METHODS or not flask_request.get_data().strip():
         return {}
