@@ -54,9 +54,6 @@ RUN pip install --upgrade pip uv && \
     uv sync --frozen --no-install-package osprey-async-worker --python=$(which python3.11) && \
     pip cache purge && uv cache clean
 
-# https://tld.readthedocs.io/en/latest/#update-the-list-of-tld-names
-RUN . .venv/bin/activate && update-tld-names
-
 # Add source code after dependencies are installed (osprey_async_worker is
 # intentionally omitted — it is not installed in this image).
 ADD example_rules /osprey/example_rules
