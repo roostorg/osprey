@@ -19,9 +19,12 @@ def fresh_extractor(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.setattr(socket, 'getaddrinfo', _no_network)
     monkeypatch.setattr(socket, 'create_connection', _no_network)
     monkeypatch.setattr(socket.socket, 'connect', _no_network)
-    yield importlib.reload(_public_suffix).EXTRACTOR
-    monkeypatch.undo()
-    importlib.reload(_public_suffix)
+    # Reloading rebinds `_public_suffix.EXTRACTOR`; put back the object the UDF modules imported.
+    original = _public_suffix.EXTRACTOR
+    try:
+        yield importlib.reload(_public_suffix).EXTRACTOR
+    finally:
+        _public_suffix.EXTRACTOR = original
 
 
 @pytest.mark.parametrize('module', [domain_tld, domain_chopper, email_domain])
