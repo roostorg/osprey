@@ -2,6 +2,9 @@
 
 The Operate section contains tools for running bulk labeling jobs and reviewing their results. These operations can affect a large number of entities at once, so Osprey includes safeguards to help prevent unintended impact.
 
+> [!WARNING]
+> **Implementation in Progress** Bulk Actions and Bulk Labels are not yet fully hooked up from the UI. In order to use this feature, you can use the CLI bulk label or one-off labeling from the Query page.
+
 ## Bulk Actions
 
 Bulk Actions let you apply a label to every entity matching the current query; useful when you've identified a clear pattern and want to act on many entities at once.
@@ -20,7 +23,7 @@ There are two ways to start a bulk action:
 
 Before submitting, Osprey shows a count of how many unique entities will be labeled. Review this number carefully to understand the impact of your bulk action.
 
-> For scripted or bulk labeling from the command line (e.g., importing label lists from external sources), see `apply_label` and `bulk_apply_label` in the [CLI Reference](../development/cli-reference.md#osprey-cli-apply_label).
+> For scripted or bulk labeling from the command line (e.g., importing label lists from external sources), see `apply-label` and `bulk-apply-label` in the [CLI Reference](../development/cli-reference.md#osprey-cli-apply-label).
 
 Each labeling job takes:
 - The label to apply and its status
