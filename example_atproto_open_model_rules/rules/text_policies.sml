@@ -5,12 +5,12 @@ Import(
   ],
 )
 
-# Each rule scores the post text against one Scratch Cinder policy via the
+# Each rule scores the post text against one example community-guidelines policy via the
 # runtime-policy path: the policy text is supplied inline per call against a
 # policy-steerable base model, so nothing has to be seeded in Pigeon first. A hit
 # at or above 0.6 applies a per-policy label. Text policies use policylm (small and
 # fast, for the high-volume text tier); images use shieldstral (see image_policies.sml).
-# Policy text is condensed from the Cinder docs and kept terse on purpose: policylm
+# Policy text is condensed from an example policy set and kept terse on purpose: policylm
 # over-fires on long policies with "includes/excludes" example lists (it matches the
 # examples), so each policy here is a single short violation statement.
 
@@ -23,12 +23,12 @@ BullyingScore: float = ClassifyWithOpenModel(
 
 BullyingHit = Rule(
   when_all=[BullyingScore >= 0.6],
-  description='Post scores at or above 0.6 for the Scratch bullying / targeting policy',
+  description='Post scores at or above 0.6 for the bullying / targeting policy',
 )
 
 WhenRules(
   rules_any=[BullyingHit],
-  then=[LabelAdd(entity=UserId, label='scratch-bullying')],
+  then=[LabelAdd(entity=UserId, label='bullying')],
 )
 
 # --- Identity-Based Attack (Hate Speech & Protected Class Attacks) ---
@@ -40,12 +40,12 @@ HateScore: float = ClassifyWithOpenModel(
 
 HateHit = Rule(
   when_all=[HateScore >= 0.6],
-  description='Post scores at or above 0.6 for the Scratch identity-based attack policy',
+  description='Post scores at or above 0.6 for the identity-based attack policy',
 )
 
 WhenRules(
   rules_any=[HateHit],
-  then=[LabelAdd(entity=UserId, label='scratch-hate')],
+  then=[LabelAdd(entity=UserId, label='hate')],
 )
 
 # --- Sharing Personal Contact Information (Privacy & Personal Information) ---
@@ -57,12 +57,12 @@ ContactInfoScore: float = ClassifyWithOpenModel(
 
 ContactInfoHit = Rule(
   when_all=[ContactInfoScore >= 0.6],
-  description='Post scores at or above 0.6 for the Scratch personal contact information policy',
+  description='Post scores at or above 0.6 for the personal contact information policy',
 )
 
 WhenRules(
   rules_any=[ContactInfoHit],
-  then=[LabelAdd(entity=UserId, label='scratch-contact-info')],
+  then=[LabelAdd(entity=UserId, label='contact-info')],
 )
 
 # --- Mentions of Self-Injury / Suicide (Safety, Wellbeing & Self-Injury) ---
@@ -74,12 +74,12 @@ SelfInjuryScore: float = ClassifyWithOpenModel(
 
 SelfInjuryHit = Rule(
   when_all=[SelfInjuryScore >= 0.6],
-  description='Post scores at or above 0.6 for the Scratch self-injury / suicide mention policy',
+  description='Post scores at or above 0.6 for the self-injury / suicide mention policy',
 )
 
 WhenRules(
   rules_any=[SelfInjuryHit],
-  then=[LabelAdd(entity=UserId, label='scratch-self-injury')],
+  then=[LabelAdd(entity=UserId, label='self-injury')],
 )
 
 # --- Inappropriate Language or Lyrics (Inappropriate Content, Not Targeted) ---
@@ -91,10 +91,10 @@ LanguageScore: float = ClassifyWithOpenModel(
 
 LanguageHit = Rule(
   when_all=[LanguageScore >= 0.6],
-  description='Post scores at or above 0.6 for the Scratch inappropriate language policy',
+  description='Post scores at or above 0.6 for the inappropriate language policy',
 )
 
 WhenRules(
   rules_any=[LanguageHit],
-  then=[LabelAdd(entity=UserId, label='scratch-inappropriate-language')],
+  then=[LabelAdd(entity=UserId, label='inappropriate-language')],
 )

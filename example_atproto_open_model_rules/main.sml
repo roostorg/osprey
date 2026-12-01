@@ -6,7 +6,7 @@ Import(
 )
 
 Require(
-  rule='rules/scratch_policies.sml',
+  rule='rules/text_policies.sml',
   require_if=(IsCreate or IsUpdate) and Collection == 'app.bsky.feed.post' and HasText,
 )
 

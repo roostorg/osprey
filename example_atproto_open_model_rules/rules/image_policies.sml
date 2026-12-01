@@ -31,12 +31,12 @@ MediaRevealScore: float = ClassifyWithOpenModel(
 
 MediaRevealHit = Rule(
   when_all=[MediaRevealScore >= 0.6],
-  description='Image scores at or above 0.6 for the Scratch media-reveal policy',
+  description='Image scores at or above 0.6 for the media-reveal policy',
 )
 
 WhenRules(
   rules_any=[MediaRevealHit],
-  then=[LabelAdd(entity=UserId, label='scratch-media-reveal')],
+  then=[LabelAdd(entity=UserId, label='media-reveal')],
 )
 
 # --- Hate Symbols (Hate Speech & Protected Class Attacks) ---
@@ -49,12 +49,12 @@ HateSymbolScore: float = ClassifyWithOpenModel(
 
 HateSymbolHit = Rule(
   when_all=[HateSymbolScore >= 0.6],
-  description='Image scores at or above 0.6 for the Scratch hate-symbols policy',
+  description='Image scores at or above 0.6 for the hate-symbols policy',
 )
 
 WhenRules(
   rules_any=[HateSymbolHit],
-  then=[LabelAdd(entity=UserId, label='scratch-hate-symbols')],
+  then=[LabelAdd(entity=UserId, label='hate-symbols')],
 )
 
 # --- Inappropriate Imagery (Inappropriate Content / Sexual Content / Violence) ---
@@ -67,10 +67,10 @@ InappropriateImageScore: float = ClassifyWithOpenModel(
 
 InappropriateImageHit = Rule(
   when_all=[InappropriateImageScore >= 0.6],
-  description='Image scores at or above 0.6 for the Scratch inappropriate-imagery policy',
+  description='Image scores at or above 0.6 for the inappropriate-imagery policy',
 )
 
 WhenRules(
   rules_any=[InappropriateImageHit],
-  then=[LabelAdd(entity=UserId, label='scratch-inappropriate-image')],
+  then=[LabelAdd(entity=UserId, label='inappropriate-image')],
 )

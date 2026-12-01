@@ -1,5 +1,5 @@
-# Runs Osprey against the live Bluesky JetStream firehose with the Scratch Cinder
-# policy rules, scoring each post through Pigeon via the ClassifyWithOpenModel UDF.
+# Runs Osprey against the live Bluesky JetStream firehose with the example
+# community-guidelines rules, scoring each post through Pigeon via the ClassifyWithOpenModel UDF.
 # Stacks on top of the main compose file AND the atproto overlay (which provides the
 # JetStream input stream):
 #

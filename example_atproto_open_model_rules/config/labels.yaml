@@ -1,33 +1,33 @@
 labels:
-  scratch-bullying:
+  bullying:
     valid_for: [UserId]
     connotation: negative
-    description: Post flagged for the Scratch bullying / targeting-others policy.
-  scratch-hate:
+    description: Post flagged for the bullying / targeting-others policy.
+  hate:
     valid_for: [UserId]
     connotation: negative
-    description: Post flagged for the Scratch identity-based attack policy.
-  scratch-contact-info:
+    description: Post flagged for the identity-based attack policy.
+  contact-info:
     valid_for: [UserId]
     connotation: negative
-    description: Post flagged for the Scratch personal-contact-information policy.
-  scratch-self-injury:
+    description: Post flagged for the personal-contact-information policy.
+  self-injury:
     valid_for: [UserId]
     connotation: negative
-    description: Post flagged for the Scratch self-injury / suicide mention policy.
-  scratch-inappropriate-language:
+    description: Post flagged for the self-injury / suicide mention policy.
+  inappropriate-language:
     valid_for: [UserId]
     connotation: negative
-    description: Post flagged for the Scratch inappropriate-language policy.
-  scratch-media-reveal:
+    description: Post flagged for the inappropriate-language policy.
+  media-reveal:
     valid_for: [UserId]
     connotation: negative
-    description: Image flagged for the Scratch media-reveal policy (shows a real person / identifiable info).
-  scratch-hate-symbols:
+    description: Image flagged for the media-reveal policy (shows a real person / identifiable info).
+  hate-symbols:
     valid_for: [UserId]
     connotation: negative
-    description: Image flagged for the Scratch hate-symbols policy.
-  scratch-inappropriate-image:
+    description: Image flagged for the hate-symbols policy.
+  inappropriate-image:
     valid_for: [UserId]
     connotation: negative
-    description: Image flagged for the Scratch inappropriate-imagery policy.
+    description: Image flagged for the inappropriate-imagery policy.
