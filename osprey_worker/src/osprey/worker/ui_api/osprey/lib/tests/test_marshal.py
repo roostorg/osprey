@@ -23,6 +23,7 @@ from osprey.worker.ui_api.osprey.lib.marshal import (
     json_object_body,
     marshal_with,
 )
+from osprey.worker.ui_api.osprey.validators.entities import EntityMarshaller, EventCountsByFeatureForEntityQuery
 from pydantic import BaseModel
 from werkzeug.exceptions import BadRequest
 
@@ -220,3 +221,11 @@ def test_the_error_a_client_is_shown_is_a_constant_not_the_request() -> None:
     assert res.json == {'error': RequestBodyNotDeclaredJson.message}
     assert b'hunter2' not in res.data
     assert b'text/plain' not in res.data
+
+
+def test_entity_overrides_survive_the_druid_query_base() -> None:
+    """`EventCountsByFeatureForEntityQuery` mixes `EntityMarshaller` in after a druid query
+    model, which is itself a `JsonBodyMarshaller`. Pin that the entity's `overrides` wins the
+    MRO, so the query-string entity still overrides an `entity` key sent in the body.
+    """
+    assert EventCountsByFeatureForEntityQuery.overrides.__func__ is EntityMarshaller.overrides.__func__

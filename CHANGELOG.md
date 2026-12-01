@@ -19,7 +19,7 @@ For more information about each release including git tags and artifacts, see [R
 
 ### Changed
 
-- UI API endpoints that take a JSON body now require `Content-Type: application/json` and reject non-object bodies with a 400 ([#502](https://github.com/roostorg/osprey/pull/502) by [@ThisIsMissEm](https://github.com/ThisIsMissEm))
+- UI API event, entity, bulk action and rules visualizer endpoints now require `Content-Type: application/json` on request bodies ([#502](https://github.com/roostorg/osprey/pull/502) by [@ThisIsMissEm](https://github.com/ThisIsMissEm))
 
 ### Removed
 

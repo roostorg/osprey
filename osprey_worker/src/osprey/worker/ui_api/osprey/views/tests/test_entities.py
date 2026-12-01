@@ -111,15 +111,19 @@ def test_get_labels_auth_reject(app: Flask, client: 'FlaskClient[Response]') -> 
     ],
     ids=['json-list', 'undeclared-json'],
 )
+@pytest.mark.use_rules_sources(config)
 def test_mutate_entity_labels_rejects_unusable_body(
     app: Flask, client: 'FlaskClient[Response]', body: str, content_type: str, error: str
 ) -> None:
     # A JSON list used to be spread into the entity dict and 500; an undeclared body used to be dropped.
-    res = client.post(
-        url_for('entities.manual_entity_mutation', entity_type='user', entity_id=str(generate_snowflake())),
-        data=body,
-        content_type=content_type,
-    )
+    # The user is authorized, so the 400 comes from the body and not from an auth check.
+    with mock.patch.object(LABELS_PROVIDER, 'instance') as labels_provider:
+        res = client.post(
+            url_for('entities.manual_entity_mutation', entity_type='user', entity_id=str(generate_snowflake())),
+            data=body,
+            content_type=content_type,
+        )
 
     assert res.status_code == 400, res.data
     assert res.json == {'error': error}
+    labels_provider.assert_not_called()
