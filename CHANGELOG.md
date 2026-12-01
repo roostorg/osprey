@@ -21,6 +21,10 @@ For more information about each release including git tags and artifacts, see [R
 
 - Worker image builds no longer download the Public Suffix List ([#682](https://github.com/roostorg/osprey/pull/682) by [@reitblatt](https://github.com/reitblatt))
 
+### Removed
+
+- Unused `PUBSUB_OSPREY_WEBHOOKS_PROJECT_ID` and `PUBSUB_OSPREY_WEBHOOKS_TOPIC_ID` environment variables ([#670](https://github.com/roostorg/osprey/pull/670) by [@momolly1024](https://github.com/momolly1024))
+
 ### Fixed
 
 - `DomainChopper`, `DomainTld` and `EmailDomain` return the correct domain for full URLs and for domains with ports or trailing dots ([#682](https://github.com/roostorg/osprey/pull/682) by [@reitblatt](https://github.com/reitblatt))
