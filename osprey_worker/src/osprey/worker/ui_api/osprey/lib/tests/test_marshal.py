@@ -210,9 +210,8 @@ def test_the_error_a_client_is_shown_is_a_constant_not_the_request() -> None:
     """The 400 body is the exception's class attribute, so it can't reflect the request.
 
     `str(err)` here would make the response text whatever a raise site passed in, and the
-    tempting thing to pass in is something read off the request. That is the shape CodeQL
-    flagged as code-scanning/26 elsewhere in this API, so this pins that the message a
-    client sees is fixed text and that nothing sent in the request comes back out.
+    tempting thing to pass in is something read off the request. This pins that the
+    message a client sees is fixed text and that nothing sent in the request comes back out.
     """
     with app.test_client() as client:
         res = client.post('/body', data='{"secret": "hunter2"}', content_type='text/plain')

@@ -22,9 +22,7 @@ class UnreadableRequestBody(Exception):
     constructor argument so that every string a caller can see is written here. Sending
     `str(err)` instead would put the text under the control of whichever raise site ran,
     and the natural thing to interpolate at a raise site is something off the request --
-    which is how an error message becomes a way to read server state back out. The same
-    reasoning keeps the configured path off `RulesDirNotADirectory`'s message in
-    `lib/rule_deployment`, where CodeQL flagged it as code-scanning/26.
+    which is how an error message becomes a way to read server state back out.
 
     Subclassed per failure so the client learns which of the two it hit without any of
     them being assembled from the request.

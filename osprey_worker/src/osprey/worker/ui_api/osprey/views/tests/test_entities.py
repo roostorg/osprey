@@ -97,3 +97,29 @@ def test_mutate_entity_labels_auth_reject(app: Flask, client: 'FlaskClient[Respo
 def test_get_labels_auth_reject(app: Flask, client: 'FlaskClient[Response]') -> None:
     res = client.get(url_for('entities.get_labels_for_entity', entity_type='user', entity_id=str(generate_snowflake())))
     assert res.status_code == 401, res.data
+
+
+@pytest.mark.parametrize(
+    ('body', 'content_type', 'error'),
+    [
+        ('[1, 2, 3]', 'application/json', 'Request body must be a JSON object.'),
+        (
+            json.dumps({'mutations': []}),
+            'text/plain',
+            'A request body must be sent with Content-Type: application/json.',
+        ),
+    ],
+    ids=['json-list', 'undeclared-json'],
+)
+def test_mutate_entity_labels_rejects_unusable_body(
+    app: Flask, client: 'FlaskClient[Response]', body: str, content_type: str, error: str
+) -> None:
+    # A JSON list used to be spread into the entity dict and 500; an undeclared body used to be dropped.
+    res = client.post(
+        url_for('entities.manual_entity_mutation', entity_type='user', entity_id=str(generate_snowflake())),
+        data=body,
+        content_type=content_type,
+    )
+
+    assert res.status_code == 400, res.data
+    assert res.json == {'error': error}
