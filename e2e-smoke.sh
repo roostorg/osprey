@@ -47,9 +47,18 @@ druid_ingesting() {
   curl -sf "$DRUID_COORDINATOR/druid/indexer/v1/supervisor/osprey.execution_results/status" \
     | jq -e '.payload.activeTasks | length > 0'
 }
+# kafka-python logs "Updated partition assignment" (kafka/consumer/subscription_state.py) once
+# the consumer group assigns partitions; if a library bump renames it, this wait times out.
+# Only read logs since the container's current start, so lines from before a restart don't count.
 # No grep -q: exiting on the first match would SIGPIPE `docker compose logs` on a long log,
 # which pipefail turns into a failed check.
-worker_consuming() { docker compose logs osprey-worker | grep 'Updated partition assignment' >/dev/null; }
+worker_consuming() {
+  local container started
+  container=$(docker compose ps -q osprey-worker)
+  [ -n "$container" ] || return 1
+  started=$(docker inspect -f '{{.State.StartedAt}}' "$container")
+  docker compose logs --since "$started" osprey-worker | grep 'Updated partition assignment' >/dev/null
+}
 
 if [ -z "${E2E_SKIP_UP:-}" ]; then
   docker compose up -d --build "${SERVICES[@]}"
@@ -61,14 +70,16 @@ wait_for "worker subscribed to Kafka" "$READY_TIMEOUT" worker_consuming
 wait_for "Druid ingestion task running" "$READY_TIMEOUT" druid_ingesting
 
 # One event from the example_data template that the example `ContainsHello` rule matches.
-user_id="e2e_$(date +%s)"
+# Unique per run, so reruns against a persistent stack don't overwrite each other's results.
+run_id=$(date +%s)
+user_id="e2e_$run_id"
 # jq rather than GNU-only date flags, so the script also runs on macOS.
 timestamp=$(jq -nr 'now | todate')
 sed -e 's/\$text/hello e2e smoke./' \
     -e "s/\\\$timestamp/$timestamp/" \
     -e "s/\\\$user_id/$user_id/" \
     -e 's/\$ip_address/192.168.1.1/' \
-    -e 's/\$action_id/9001/' \
+    -e "s/\\\$action_id/$run_id/" \
     example_data/template.json \
   | docker compose exec -T osprey-kafka kafka-console-producer \
       --bootstrap-server osprey-kafka:29092 --topic osprey.actions_input
