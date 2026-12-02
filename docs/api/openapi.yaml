@@ -21,6 +21,8 @@ info:
     **Errors.** Errors are not uniform; see the `Error*` responses in `components/responses`. Every
     response is sent with `Content-Type: application/json` regardless of what the body actually is.
 
+    **Request bodies.** Clients must send a request body with `Content-Type: application/json`.
+
     **Audit.** Every successful request except `/_health` and `/config` is written to the access audit log.
 
     **Large integers.** Pydantic-model responses are serialised with `bigint_as_string`, so integers
@@ -280,6 +282,7 @@ paths:
               schema:
                 oneOf:
                   - {$ref: '#/components/schemas/PydanticErrors'}
+                  - {$ref: '#/components/schemas/UnreadableRequestBody'}
                   - {type: string}
         '401': {$ref: '#/components/responses/Unauthorized'}
 
@@ -1087,12 +1090,14 @@ components:
     ValidationError:
       description: |
         The request was invalid. Depending on where it failed the body is a JSON array of pydantic
-        errors, a rendered SML validation failure, or a plain string.
+        errors, a rendered SML validation failure, or a plain string. A body that isn't declared
+        `application/json`, or isn't a JSON object, is answered with `{"error": "<message>"}`.
       content:
         application/json:
           schema:
             oneOf:
               - {$ref: '#/components/schemas/PydanticErrors'}
+              - {$ref: '#/components/schemas/UnreadableRequestBody'}
               - {type: string}
     NotImplemented:
       description: The endpoint is a stub; the body is `Not Implemented`.
@@ -1134,6 +1139,17 @@ components:
           msg: {type: string}
           type: {type: string}
         additionalProperties: true
+
+    UnreadableRequestBody:
+      type: object
+      description: The request body wasn't declared `application/json` or wasn't a JSON object.
+      required: [error]
+      properties:
+        error:
+          type: string
+          examples:
+            - 'A request body must be sent with Content-Type: application/json.'
+            - 'Request body must be a JSON object.'
 
     RulesGraph:
       type: object
