@@ -67,17 +67,17 @@ class DruidQueryTransformer:
         dimension = get_comparison_dimension(node)
         value = get_comparison_value(node)
 
-        if isinstance(value, bool) and isinstance(node.comparator, grammar.Equals):
-            return get_boolean_query(dimension, value)
-        elif isinstance(value, bool) and isinstance(node.comparator, grammar.NotEquals):
-            return {'type': 'not', 'field': get_boolean_query(dimension, value)}
+        if isinstance(value, bool):
+            equals_query = get_boolean_query(dimension, value)
+        else:
+            equals_query = {'type': 'selector', 'dimension': dimension, 'value': value}
 
         if isinstance(node.comparator, grammar.Equals):
-            return {'type': 'selector', 'dimension': dimension, 'value': value}
+            return equals_query
         elif isinstance(node.comparator, grammar.In):
             return get_in_query_by_value_type(node, dimension, value)
         elif isinstance(node.comparator, grammar.NotEquals):
-            return {'type': 'not', 'field': {'type': 'selector', 'dimension': dimension, 'value': value}}
+            return {'type': 'not', 'field': equals_query}
         elif isinstance(node.comparator, grammar.NotIn):
             return {'type': 'not', 'field': get_in_query_by_value_type(node, dimension, value)}
 
@@ -129,8 +129,10 @@ def get_in_query_by_value_type(node: grammar.BinaryComparison, dimension: str, c
 
 
 def get_druid_boolean_values(value: bool) -> list[str]:
-    """Druid's schema discovery ingests booleans as the longs 1/0, so `== True` can't be sent as a literal `true`.
-    'true'/'false' are kept for datasources that declare the dimension as a string instead."""
+    """Returns the Druid values that a boolean feature equal to `value` can be stored as.
+
+    Druid's schema discovery ingests booleans as the longs 1/0, so a literal `true` never matches. 'true'/'false' cover
+    datasources that declare the dimension as a string instead."""
 
     return ['1', 'true'] if value else ['0', 'false']
 
