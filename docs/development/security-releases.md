@@ -53,7 +53,7 @@ On option B, the date alone is not enough: a fix merged to `main` before `x.y.z`
 ```bash
 git log origin/release/x.y --grep 'cherry picked from commit' --format='%h %s'
 git log origin/release/x.y --format='%h %s' | grep -i backport
-git diff origin/release/x.y origin/main -- uv.lock osprey_ui/pnpm-lock.yaml
+git diff origin/release/x.y origin/main -- uv.lock osprey_ui/pnpm-lock.yaml osprey_coordinator/Cargo.lock
 ```
 
 A backport squashed without its cherry-pick line has none; the second command finds it by its title, and its PR description names the source PR.
@@ -62,9 +62,10 @@ For each dependency update, read the release notes or advisories of every packag
 
 ```bash
 uv tree --invert --package <package>
+(cd osprey_coordinator && cargo tree --invert <crate>)
 ```
 
-A Python package counts as tier 1 only through `osprey_rpc`, whose sdist is attached to each release; packages used only by the worker, UI API or examples reach adopters through their own builds from the tag, and packages reached only through dev dependencies are tier 4. The coordinator's Rust dependencies are resolved when the image is built, because `Cargo.lock` is not committed; check them with the image scan or SBOM where available.
+A Python package counts as tier 1 only through `osprey_rpc`, whose sdist is attached to each release; packages used only by the worker, UI API or examples reach adopters through their own builds from the tag, and packages reached only through dev dependencies are tier 4. The coordinator's Rust dependencies are locked in `osprey_coordinator/Cargo.lock`, which the image builds from, so every crate in its normal dependency tree is tier 1.
 
 Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the last release and check that each was triaged:
 
@@ -89,7 +90,7 @@ Use this path for a vulnerability in Osprey's own code, or any issue not yet pub
    Do the same for `release/x.y` if you open the second PR in step 4. The push is rejected without the `workflow` scope if the new commits change `.github/workflows/`.
 
 4. Clone the fork and open a PR against its `main` with the fix and a regression test. On option A, also add the version and changelog changes from step 3, so that a single merge makes everything public. On option B, if the fix does not cherry-pick cleanly to `release/x.y`, you can have the resolved version reviewed privately as a second PR against the fork's `release/x.y`, kept in sync with the first. Only the `main` PR is merged from the advisory, so before merging, export the other with `git format-patch` for the backport below.
-5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/osprey/blob/main/AGENTS.md#ci) locally (at least `uv run pre-commit run --all-files` and `./run-tests.sh`) and record the results in the PR. `main`'s required checks (`integration-tests`, `python-quality`, `rust-quality`) never report for the fork's merge, so merging into `main` needs a ruleset bypass. **Pending decision:** a narrow bypass for security releases, or a private mirror repository where Actions runs.
+5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/osprey/blob/main/AGENTS.md#ci) locally (at least `uv run pre-commit run --all-files` and `./run-tests.sh`) and record the results in the PR. `main`'s required status checks (listed in its ruleset) never report for the fork's merge, so merging into `main` needs a ruleset bypass. **Pending decision:** a narrow bypass for security releases, or a private mirror repository where Actions runs.
 6. Before merging, update the fork's branches again as in step 3, rebase each PR onto its branch, and rerun the local CI checks. The fork checks mergeability against its own stale branch, so a PR it shows as mergeable can still conflict upstream. Force-pushing the rebase does not dismiss existing approvals, so ask for a new review.
 7. Copy anything you need from the fork PR, such as review comments and CI results, into the draft advisory. GitHub deletes the fork when the PR is merged.
 8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point, and the response clock runs from it. On option A, publish the release (step 4) straight after. On option B, open the backport below straight away, and publish the release once it merges.
@@ -130,17 +131,18 @@ If `main` has unreleased changes, choose one of the options below. **Pending dec
 - The `Code Quality Checks` and `Integration Tests` workflows only run on PRs against `main` (until [#578](https://github.com/roostorg/osprey/pull/578) is on the branch), so they don't run on PRs against `release/x.y`: run the [CI checks](https://github.com/roostorg/osprey/blob/main/AGENTS.md#ci) locally and keep the results in the release log, to share with the reviewer on request.
 - A release runs the workflow files at its tag, and PR checks run the workflow files on the PR's base branch, so fixes to `.github/workflows/` on `main` must also be cherry-picked to `release/x.y` before they apply to it, e.g. [#545](https://github.com/roostorg/osprey/pull/545) for `release-osprey-rpc.yml` on `release/1.2`.
 - A `release/x.y` branch cut before [#551](https://github.com/roostorg/osprey/pull/551) merged has no `.github/workflows/e2e.yml` (or `e2e-smoke.sh`), so the smoke test won't run on it until they are cherry-picked.
+- `release/1.2`, cut from `1.2.0`, also predates the committed `osprey_coordinator/Cargo.lock` ([#552](https://github.com/roostorg/osprey/pull/552)), `osprey_coordinator/rust-toolchain.toml` ([#614](https://github.com/roostorg/osprey/pull/614)) and the check that blocks merging marked PRs ([#601](https://github.com/roostorg/osprey/pull/601)). On a branch without `Cargo.lock`, the coordinator's Rust dependencies are resolved when the image is built, so skip the Cargo steps below and check them with the image scan or SBOM where available.
 
 ### Cherry-picking deterministically
 
-Dependency updates usually conflict in `uv.lock` (or `osprey_ui/pnpm-lock.yaml`). Resolve them so the branch keeps its own versions of everything except the packages being fixed:
+Dependency updates usually conflict in `uv.lock` (or `osprey_ui/pnpm-lock.yaml` or `osprey_coordinator/Cargo.lock`). Resolve them so the branch keeps its own versions of everything except the packages being fixed:
 
 1. Take the branch's lockfile, `git checkout --ours uv.lock`, and its `pyproject.toml` specifiers for anything outside the fix.
 2. Set the fixed packages to the same specifier as `main`, then run `uv lock --upgrade-package <package>==<main's version>` to update the lockfile for them alone, at exactly `main`'s version.
 3. Run `uv lock --check` to confirm the lockfile is up to date, and `uv sync --locked --dev`.
 4. Check that only the intended packages changed versions, and that none is newer than `main`'s, e.g. `git diff origin/release/x.y -- uv.lock` and `git diff origin/main -- uv.lock`.
 
-For `osprey_ui/pnpm-lock.yaml`, the same steps use `pnpm install` to update the fixed packages, then `pnpm install --frozen-lockfile`, and confirm that `pnpm install` leaves the lockfile unchanged (`git diff --exit-code pnpm-lock.yaml`).
+For `osprey_ui/pnpm-lock.yaml`, the same steps use `pnpm install` to update the fixed packages, then `pnpm install --frozen-lockfile`, and confirm that `pnpm install` leaves the lockfile unchanged (`git diff --exit-code pnpm-lock.yaml`). For `osprey_coordinator/Cargo.lock`, they use `cargo update -p <crate> --precise <main's version>`, then `cargo metadata --locked --format-version 1 > /dev/null` to confirm the lockfile is up to date; avoid a bare `cargo update`, which bumps everything.
 
 <!-- TODO(roostorg/coop#1520 item 5): reference an Osprey equivalent of Coop's lockfile check script once it lands. -->
 
@@ -241,10 +243,11 @@ List every upstream advisory fixed by a dependency update that has no Osprey adv
 - [ ] The **Release osprey-rpc** run for the tag succeeded, and the release has the `osprey_rpc-*.tar.gz` and `.zip` assets: `gh release view x.y.z --json assets --jq '.assets[].name'`. This workflow failed on every release up to and including 1.2.1 and was fixed in [#545](https://github.com/roostorg/osprey/pull/545). It has no manual trigger; if it fails, build the sdist with `uv build --sdist --out-dir dist` in `osprey_rpc/` and attach it with `gh release upload x.y.z ...`.
 - [ ] The **Build and Publish Osprey Coordinator Docker Image** run for the tag succeeded, and the image exists, e.g. `docker buildx imagetools inspect ghcr.io/roostorg/osprey/osprey-coordinator:x.y.z`. If it failed, re-run it, or run the workflow manually from the tag.
 - [ ] The **Update docs with mdbook** run for the tag succeeded, and the release's docs are on the [docs site](https://roostorg.github.io/osprey/).
-- [ ] The fix is in the release at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a Python dependency, read its locked version at each tag; for a code fix, search the tag for a string the fix removed (no matches at `x.y.z`):
+- [ ] The fix is in the release at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a Python or Rust dependency, read its locked version at each tag; for a code fix, search the tag for a string the fix removed (no matches at `x.y.z`):
 
   ```bash
   git show x.y.z:uv.lock | grep -A1 '^name = "<package>"$'
+  git show x.y.z:osprey_coordinator/Cargo.lock | grep -A1 '^name = "<crate>"$'
   git grep -c "<removed string>" x.y.z -- osprey_worker osprey_coordinator osprey_rpc
   ```
 
@@ -349,7 +352,7 @@ On option B, open a PR to `main` that adds the `## [x.y.z]` section and its comp
 
 - [ ] Every vulnerability in the release triaged privately; reachable ones have draft advisories
 - [ ] Release base agreed (`main` or `release/x.y`) before any private-fork merge
-- [ ] Fix merged (private fork or normal PR), with a regression test where possible; cherry-picks change only the fixed packages in `uv.lock` / `pnpm-lock.yaml`, at `main`'s versions
+- [ ] Fix merged (private fork or normal PR), with a regression test where possible; cherry-picks change only the fixed packages in `uv.lock` / `pnpm-lock.yaml` / `Cargo.lock`, at `main`'s versions
 - [ ] Changelog `### Security` entries and version bump merged
 - [ ] CI and the E2E smoke test (once #551 merges) green on the release commit; on the private fork path, on the public merge commit
 - [ ] On option B, the branch's tree matches the reviewed backports
