@@ -1,3 +1,108 @@
+import json
+
+import pytest
+from faker import Faker
+from flask import Flask, Response, url_for
+from flask.testing import FlaskClient
+
+fake = Faker()
+
+_config = {
+    'main.sml': '',
+    'config.yaml': json.dumps(
+        {
+            'acl': {
+                'users': {
+                    'local-dev@localhost': {
+                        'abilities': [
+                            {'name': 'CAN_VIEW_SAVED_QUERIES', 'allow_all': True},
+                            {'name': 'CAN_CREATE_AND_EDIT_SAVED_QUERIES', 'allow_all': True},
+                        ]
+                    }
+                }
+            }
+        }
+    ),
+}
+
+
+def _query_body(query_filter: str = 'ActionName == "a"') -> dict[str, object]:
+    return {
+        'query_filter': query_filter,
+        'date_range': [fake.past_datetime().isoformat(), fake.future_datetime().isoformat()],
+        'top_n': [],
+        'sort_order': 'ASCENDING',
+    }
+
+
+def _create_saved_query(client: 'FlaskClient[Response]', name: str = 'saved') -> dict:
+    query = client.post(url_for('queries.create_query_record'), json=_query_body())
+    assert query.status_code == 200, query.data
+    res = client.post(url_for('saved-queries.create_saved_query'), json={'query_id': query.json['id'], 'name': name})
+    assert res.status_code == 200, res.data
+    return res.json
+
+
+@pytest.mark.use_rules_sources(_config)
+def test_create_saved_query(app: Flask, client: 'FlaskClient[Response]') -> None:
+    saved = _create_saved_query(client, name='mine')
+
+    assert saved['name'] == 'mine'
+    assert saved['saved_by'] == 'local-dev@localhost'
+
+
+@pytest.mark.use_rules_sources(_config)
+def test_update_saved_query_name_only(app: Flask, client: 'FlaskClient[Response]') -> None:
+    saved = _create_saved_query(client)
+
+    res = client.patch(url_for('saved-queries.update_saved_query', saved_query_id=saved['id']), json={'name': 'new'})
+
+    assert res.status_code == 200, res.data
+    assert res.json['name'] == 'new'
+    assert res.json['query_id'] == saved['query_id']
+
+
+@pytest.mark.use_rules_sources(_config)
+def test_update_saved_query_with_new_query(app: Flask, client: 'FlaskClient[Response]') -> None:
+    saved = _create_saved_query(client)
+
+    res = client.patch(
+        url_for('saved-queries.update_saved_query', saved_query_id=saved['id']),
+        json={'name': 'new', 'query': _query_body('ActionName == "b"')},
+    )
+
+    assert res.status_code == 200, res.data
+    assert res.json['query']['query_filter'] == 'ActionName == "b"'
+    assert res.json['query']['sort_order'] == 'ASCENDING'
+    assert res.json['query']['parent_id'] == saved['query_id']
+
+
+@pytest.mark.use_rules_sources(_config)
+@pytest.mark.parametrize(
+    ('data', 'content_type'),
+    [
+        ('[1, 2, 3]', 'application/json'),
+        (json.dumps({'name': 'new'}), 'text/plain'),
+        ('{}', 'application/json'),
+    ],
+    ids=['json-list', 'undeclared-json', 'missing-name'],
+)
+def test_saved_query_writes_reject_unusable_body(
+    app: Flask, client: 'FlaskClient[Response]', data: str, content_type: str
+) -> None:
+    saved = _create_saved_query(client, name='unchanged')
+
+    create = client.post(url_for('saved-queries.create_saved_query'), data=data, content_type=content_type)
+    update = client.patch(
+        url_for('saved-queries.update_saved_query', saved_query_id=saved['id']), data=data, content_type=content_type
+    )
+
+    assert create.status_code == 400, create.data
+    assert update.status_code == 400, update.data
+    stored = client.get(url_for('saved-queries.get_saved_query', saved_query_id=saved['id']))
+    assert stored.json['name'] == 'unchanged'
+
+
 # import json
 # from http.client import NO_CONTENT, OK
 # from random import choice
