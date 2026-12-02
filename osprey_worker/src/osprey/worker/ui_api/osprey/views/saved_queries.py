@@ -45,6 +45,8 @@ def get_saved_query(saved_query_id: int) -> Any:
 @marshal_with(UpdateSavedQueryRequest)
 def update_saved_query(request_model: UpdateSavedQueryRequest) -> Any:
     saved_query = SavedQuery.get_one_with_id(request_model.saved_query_id)
+    if not saved_query:
+        abort(BAD_REQUEST, 'Saved query not found')
 
     saved_query.name = request_model.name
     updated_query_data = request_model.query
@@ -54,7 +56,8 @@ def update_saved_query(request_model: UpdateSavedQueryRequest) -> Any:
         query.parent_id = saved_query.query_id
         query.executed_by = get_current_user_email()
         query.query_filter = updated_query_data.query_filter
-        query.date_range = updated_query_data.date_range  # type: ignore[assignment]  # DateTimeRangeType is unstubbed, so mypy sees Column[Any]
+        # DateTimeRangeType is unstubbed, so mypy sees the column as Column[Any].
+        query.date_range = updated_query_data.date_range  # type: ignore[assignment]
         query.top_n = updated_query_data.top_n
         query.sort_order = updated_query_data.sort_order
 

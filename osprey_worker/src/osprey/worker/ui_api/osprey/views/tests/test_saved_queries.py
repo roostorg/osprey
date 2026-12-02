@@ -103,6 +103,30 @@ def test_saved_query_writes_reject_unusable_body(
     assert stored.json['name'] == 'unchanged'
 
 
+@pytest.mark.use_rules_sources(_config)
+def test_update_saved_query_with_a_bad_query_changes_nothing(app: Flask, client: 'FlaskClient[Response]') -> None:
+    saved = _create_saved_query(client, name='unchanged')
+
+    res = client.patch(
+        url_for('saved-queries.update_saved_query', saved_query_id=saved['id']),
+        json={'name': 'new', 'query': {**_query_body(), 'sort_order': 'SIDEWAYS'}},
+    )
+
+    assert res.status_code == 400, res.data
+    stored = client.get(url_for('saved-queries.get_saved_query', saved_query_id=saved['id'])).json
+    assert stored['name'] == 'unchanged'
+    assert stored['query_id'] == saved['query_id']
+    history = client.get(url_for('saved-queries.get_saved_query_history', saved_query_id=saved['id'])).json
+    assert len(history) == 1
+
+
+@pytest.mark.use_rules_sources(_config)
+def test_update_missing_saved_query_is_a_400(app: Flask, client: 'FlaskClient[Response]') -> None:
+    res = client.patch(url_for('saved-queries.update_saved_query', saved_query_id=12345), json={'name': 'new'})
+
+    assert res.status_code == 400, res.data
+
+
 # import json
 # from http.client import NO_CONTENT, OK
 # from random import choice

@@ -127,3 +127,16 @@ def test_mutate_entity_labels_rejects_unusable_body(
     assert res.status_code == 400, res.data
     assert res.json == {'error': error}
     labels_provider.assert_not_called()
+
+
+@mock.patch.object(LABELS_PROVIDER, 'instance', new=_mocked_init_labels_provider)
+@pytest.mark.use_rules_sources(config)
+def test_mutate_entity_labels_rejects_unknown_status(app: Flask, client: 'FlaskClient[Response]') -> None:
+    # An enum validation error used to 500: jsonify couldn't encode the permitted members in its ctx.
+    res = client.post(
+        url_for('entities.manual_entity_mutation', entity_type='user', entity_id=str(generate_snowflake())),
+        json={'mutations': [{'label_name': 'test_label', 'reason': 'test_reason', 'status': 'NOT_A_STATUS'}]},
+    )
+
+    assert res.status_code == 400, res.data
+    assert res.json[0]['loc'][-1] == 'status'

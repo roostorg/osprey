@@ -19,7 +19,8 @@ def create_query_record(request_model: CreateQueryRequest) -> Any:
     query = Query()
     query.executed_by = get_current_user_email()
     query.query_filter = request_model.query_filter
-    query.date_range = request_model.date_range  # type: ignore[assignment]  # DateTimeRangeType is unstubbed, so mypy sees Column[Any]
+    # DateTimeRangeType is unstubbed, so mypy sees the column as Column[Any].
+    query.date_range = request_model.date_range  # type: ignore[assignment]
     query.top_n = request_model.top_n
     query.sort_order = request_model.sort_order
 

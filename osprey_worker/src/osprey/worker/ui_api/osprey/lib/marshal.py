@@ -204,7 +204,7 @@ def marshal_with(model: Type[T]) -> Callable[[Callable[[T], Any]], Callable[[T],
                 # `err.json()`, not `jsonify(err.errors())`: an error's `ctx` can hold values
                 # Flask can't encode -- an enum field's permitted members, say -- which turned
                 # a 400 into a 500. pydantic's own encoder handles everything it put there.
-                response = Response(err.json(), mimetype='application/json')
+                response = Response(err.json(indent=None), mimetype='application/json')
                 capture_exception(err)
                 response.status_code = HTTPStatus.BAD_REQUEST
                 abort(response)

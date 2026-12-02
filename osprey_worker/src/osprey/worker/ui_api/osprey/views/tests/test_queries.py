@@ -110,3 +110,32 @@ def test_validate_query_rejects_unusable_body(
     res = client.post(url_for('queries.validate_query'), data=data, content_type=content_type)
 
     assert res.status_code == 400, res.data
+
+
+@pytest.mark.parametrize(
+    'date_range',
+    [
+        ['2026-01-01T00:00:00'],
+        ['2026-01-01T00:00:00', '2026-01-02T00:00:00', '2026-01-03T00:00:00'],
+        ['yesterday', 'today'],
+        ['2026-01-02T00:00:00', '2026-01-01T00:00:00'],
+        ['2026-01-01T00:00:00+00:00', '2026-01-02T00:00:00'],
+    ],
+    ids=['one-bound', 'three-bounds', 'not-timestamps', 'reversed', 'mixed-timezones'],
+)
+def test_create_query_record_rejects_bad_date_range(
+    app: Flask, client: 'FlaskClient[Response]', date_range: list[str]
+) -> None:
+    res = client.post(url_for('queries.create_query_record'), json={**_query_body(), 'date_range': date_range})
+
+    assert res.status_code == 400, res.data
+    assert res.json[0]['loc'] == ['date_range']
+    assert client.get(url_for('queries.get_queries')).json == []
+
+
+def test_create_query_record_accepts_utc_z_suffix(app: Flask, client: 'FlaskClient[Response]') -> None:
+    """The UI sends `Date.toISOString()`, which ends in `Z`."""
+    body = {**_query_body(), 'date_range': ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z']}
+    res = client.post(url_for('queries.create_query_record'), json=body)
+
+    assert res.status_code == 200, res.data
