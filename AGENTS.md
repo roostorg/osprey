@@ -84,6 +84,38 @@ Don't reach for `docker compose down` directly: without `-p osprey-test` compose
 the project name from the directory, which is the *dev* stack, and tears that down
 instead.
 
+Tests must pass in any order. A fixture that changes module state must restore the
+original object in teardown: re-running the setup is not enough, because other modules
+still hold the object they imported. This applies to `importlib.reload`, assigning module
+globals, and patches that don't undo themselves (`patcher.start()` without `stop()`, direct
+attribute assignment); pytest's `monkeypatch`, `mocker` and `mock.patch` used as a
+decorator or context manager already restore.
+
+Before pushing, run new or changed tests on their own, then the changed file or directory
+in reverse order. Collect first and fix any errors it shows at the end: the second step
+only runs the tests that collected. `xargs -0 -r` keeps test IDs with spaces intact and
+runs nothing if collection found nothing (works with GNU and macOS tools):
+
+```bash
+./run-tests.sh path/to/test_file.py::test_name
+ids=$(mktemp)
+./run-tests.sh --collect-only -q path/to/tests | tee "$ids"
+grep '::' "$ids" | awk '{l[NR]=$0} END {for (i=NR; i; i--) print l[i]}' | tr '\n' '\0' | xargs -0 -r ./run-tests.sh
+```
+
+That covers `osprey_worker`. The test container doesn't include `osprey_async_worker`
+(CI runs those tests on the host), and it bakes in `example_plugins` and
+`example_atproto_plugins` at build time instead of mounting them:
+
+- `osprey_async_worker`: use the same commands with `uv run pytest` in place of
+  `./run-tests.sh`.
+- `example_plugins`, `example_atproto_plugins`: rebuild the test image first, or the run
+  uses the copy from the last build:
+
+  ```bash
+  docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
+  ```
+
 Python lint / format / type-check (no Docker needed):
 
 ```bash
