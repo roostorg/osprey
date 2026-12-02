@@ -56,3 +56,13 @@ def test_get_queries(app: Flask, client: 'FlaskClient[Response]', one_query_reco
     res = client.get(url_for('queries.get_queries'), content_type='application/json')
     assert res.status_code == 200
     assert len(res.json) == 1
+
+
+@pytest.mark.use_rules_sources({'main.sml': 'A = 1\nB = 2'})
+def test_validate_query_with_unsupported_comparison_returns_400(app: Flask, client: 'FlaskClient[Response]') -> None:
+    # Regression test for https://github.com/roostorg/osprey/issues/439 on the endpoint the UI calls while
+    # the user types: an unsupported feature-to-feature comparison is a 400 with the message, not a 500.
+    res = client.post(url_for('queries.validate_query'), json={'query_filter': 'A > B'})
+
+    assert res.status_code == 400
+    assert '`A > B` is not supported' in res.get_json()
