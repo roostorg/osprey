@@ -20,6 +20,7 @@ For more information about each release including git tags and artifacts, see [R
 ### Changed
 
 - UI API event, entity, bulk action and rules visualizer endpoints now require `Content-Type: application/json` on request bodies ([#502](https://github.com/roostorg/osprey/pull/502) by [@ThisIsMissEm](https://github.com/ThisIsMissEm))
+- `osprey-cli apply-label --expire-instantly` is now a flag and no longer takes a value ([#637](https://github.com/roostorg/osprey/pull/637) by [@reitblatt](https://github.com/reitblatt))
 
 ### Removed
 
@@ -27,6 +28,7 @@ For more information about each release including git tags and artifacts, see [R
 
 ### Fixed
 
+- `osprey-cli apply-label` no longer fails with "Database osprey_db has not yet been initialized!" ([#637](https://github.com/roostorg/osprey/pull/637) by [@reitblatt](https://github.com/reitblatt))
 - `ParseInt` UDF can be called from rules again ([#588](https://github.com/roostorg/osprey/pull/588) by [@NopeCharon](https://github.com/NopeCharon))
 - Timeseries chart now follows dark mode ([#366](https://github.com/roostorg/osprey/issues/366), [#549](https://github.com/roostorg/osprey/pull/549) by [@26wv](https://github.com/26wv))
 - `osprey-cli` no longer crashes at import with gevent's "cannot release un-acquired lock" ([#574](https://github.com/roostorg/osprey/pull/574) by [@reitblatt](https://github.com/reitblatt))
