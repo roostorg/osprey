@@ -1,5 +1,5 @@
 # Overrides docker-compose.yaml for the Codespaces / devcontainer demo.
-# devcontainer.json sets COMPOSE_FILE so plain `docker compose` picks this up.
+# Both devcontainer.json files (demo and dev/) set COMPOSE_FILE so plain `docker compose` picks this up.
 
 services:
   osprey-ui-api:
