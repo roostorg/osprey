@@ -84,6 +84,17 @@ Don't reach for `docker compose down` directly: without `-p osprey-test` compose
 the project name from the directory, which is the *dev* stack, and tears that down
 instead.
 
+Tests must pass in any order. A fixture that changes module state (`importlib.reload`,
+assigning module globals, patching outside pytest's `monkeypatch`) must restore the original object in teardown; re-running
+the setup is not enough, because other modules still hold the object they imported. Before
+pushing, run new or changed tests on their own and in reverse order (GNU `tac`/`xargs`;
+test IDs can contain spaces):
+
+```bash
+./run-tests.sh path/to/test_file.py::test_name
+./run-tests.sh --collect-only -q path/to/tests | grep '::' | tac | xargs -d '\n' ./run-tests.sh
+```
+
 Python lint / format / type-check (no Docker needed):
 
 ```bash
