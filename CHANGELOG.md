@@ -18,6 +18,14 @@ For more information about each release including git tags and artifacts, see [R
 - Rules Visualizer zoom controls, including zooming out past the whole-graph fit ([#509](https://github.com/roostorg/osprey/pull/509) by [@austin-ayers](https://github.com/austin-ayers))
 - CycloneDX SBOMs for the coordinator image, its Rust crates and osprey-rpc attached to each release ([#583](https://github.com/roostorg/osprey/pull/583) by [@reitblatt](https://github.com/reitblatt))
 
+### Changed
+
+- UI API event, entity, bulk action and rules visualizer endpoints now require `Content-Type: application/json` on request bodies ([#502](https://github.com/roostorg/osprey/pull/502) by [@ThisIsMissEm](https://github.com/ThisIsMissEm))
+
+### Removed
+
+- Unused `PUBSUB_OSPREY_WEBHOOKS_PROJECT_ID` and `PUBSUB_OSPREY_WEBHOOKS_TOPIC_ID` environment variables ([#670](https://github.com/roostorg/osprey/pull/670) by [@momolly1024](https://github.com/momolly1024))
+
 ### Fixed
 
 - `ParseInt` UDF can be called from rules again ([#588](https://github.com/roostorg/osprey/pull/588) by [@NopeCharon](https://github.com/NopeCharon))
