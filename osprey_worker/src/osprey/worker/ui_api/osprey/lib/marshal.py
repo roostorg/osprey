@@ -4,7 +4,7 @@ from functools import wraps
 from http import HTTPStatus
 from typing import Any, Type, TypeVar
 
-from flask import Request, abort, jsonify, request
+from flask import Request, Response, abort, jsonify, request
 from pydantic import ValidationError
 from sentry_sdk import capture_exception
 from typing_extensions import Protocol
@@ -201,7 +201,10 @@ def marshal_with(model: Type[T]) -> Callable[[Callable[[T], Any]], Callable[[T],
                 response.status_code = HTTPStatus.BAD_REQUEST
                 abort(response)
             except ValidationError as err:
-                response = jsonify(err.errors())
+                # `err.json()`, not `jsonify(err.errors())`: an error's `ctx` can hold values
+                # Flask can't encode -- an enum field's permitted members, say -- which turned
+                # a 400 into a 500. pydantic's own encoder handles everything it put there.
+                response = Response(err.json(indent=None), mimetype='application/json')
                 capture_exception(err)
                 response.status_code = HTTPStatus.BAD_REQUEST
                 abort(response)
