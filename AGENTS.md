@@ -102,6 +102,19 @@ runs nothing if collection found nothing (works with GNU and macOS tools):
 grep '::' /tmp/test-ids.txt | awk '{l[NR]=$0} END {for (i=NR; i; i--) print l[i]}' | tr '\n' '\0' | xargs -0 -r ./run-tests.sh
 ```
 
+That covers `osprey_worker`. The test container doesn't include `osprey_async_worker`
+(CI runs those tests on the host), and it bakes in `example_plugins` and
+`example_atproto_plugins` at build time instead of mounting them:
+
+- `osprey_async_worker`: use the same commands with `uv run pytest` in place of
+  `./run-tests.sh`.
+- `example_plugins`, `example_atproto_plugins`: rebuild the test image first, or the run
+  uses the copy from the last build:
+
+  ```bash
+  docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
+  ```
+
 Python lint / format / type-check (no Docker needed):
 
 ```bash
