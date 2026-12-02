@@ -32,6 +32,23 @@ def test_report_forwards_extra_base_class_arguments(mocker: MockFixture) -> None
     mock.assert_called_once_with('test.metric', 'h', 1, ['a:b'], 0.5, 0, False, cardinality='low')
 
 
+@pytest.mark.parametrize(('base_result', 'expected'), ((None, True), (True, True), (False, False)))
+def test_report_returns_whether_the_send_failed(base_result: bool | None, expected: bool, mocker: MockFixture) -> None:
+    # datadog 0.56+ returns False from _report when a synchronous send fails and aggregates it in
+    # flush_aggregated_metrics()/stop(); older releases return None.
+    mocker.patch('datadog.dogstatsd.base.DogStatsd._report', return_value=base_result)
+
+    assert metrics._report('test.metric', 'c', 1, None, 1) is expected
+
+
+def test_report_counts_debug_drops_as_sent(mocker: MockFixture) -> None:
+    mock = mocker.patch('datadog.dogstatsd.base.DogStatsd._report')
+    mocker.patch.object(metrics, 'debug', True)
+
+    assert metrics._report('test.metric', 'c', 1, None, 1) is True
+    mock.assert_not_called()
+
+
 @pytest.mark.parametrize(
     'emit',
     (

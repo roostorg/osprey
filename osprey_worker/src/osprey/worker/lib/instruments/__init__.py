@@ -121,19 +121,25 @@ class _DogStatsd(DogStatsd):
         timestamp: int = 0,
         *args: Any,
         **kwargs: Any,
-    ) -> None:
+    ) -> bool:
         # The base class calls _report for every metric (including when flushing client-side
         # aggregates), and newer datadog releases pass it extra arguments (`sampling`,
         # `cardinality`). Forward everything we don't handle ourselves unchanged.
+        #
+        # datadog 0.56+ returns False only when a synchronous send failed, and flushes and stop()
+        # use that to report success. Older releases return None, which isn't a failure.
         if self.debug:
-            return
+            return True
         if self.prefix is not None:
             metric = '%s.%s' % (self.prefix, metric)
 
         if sample_rate is None:
             sample_rate = getattr(self, 'default_sample_rate', DEFAULT_SAMPLE_RATE)
 
-        super()._report(metric, metric_type, value, self._transform_tags(tags), sample_rate, timestamp, *args, **kwargs)
+        sent = super()._report(
+            metric, metric_type, value, self._transform_tags(tags), sample_rate, timestamp, *args, **kwargs
+        )
+        return sent is not False
 
     def gauge(
         self,
