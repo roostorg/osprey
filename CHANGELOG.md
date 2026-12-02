@@ -19,7 +19,12 @@ For more information about each release including git tags and artifacts, see [R
 
 ### Changed
 
+- UI API event, entity, bulk action and rules visualizer endpoints now require `Content-Type: application/json` on request bodies ([#502](https://github.com/roostorg/osprey/pull/502) by [@ThisIsMissEm](https://github.com/ThisIsMissEm))
 - `osprey-cli apply-label --expire-instantly` is now a flag and no longer takes a value ([#637](https://github.com/roostorg/osprey/pull/637) by [@reitblatt](https://github.com/reitblatt))
+
+### Removed
+
+- Unused `PUBSUB_OSPREY_WEBHOOKS_PROJECT_ID` and `PUBSUB_OSPREY_WEBHOOKS_TOPIC_ID` environment variables ([#670](https://github.com/roostorg/osprey/pull/670) by [@momolly1024](https://github.com/momolly1024))
 
 ### Fixed
 
