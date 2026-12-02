@@ -102,14 +102,3 @@ The demo container doesn't include the Python, uv, Node or Rust toolchains. For 
 [![Open the development configuration in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/roostorg/osprey?devcontainer_path=.devcontainer/dev/devcontainer.json)
 
 Locally, pass `--config .devcontainer/dev/devcontainer.json` to the devcontainer CLI. The [`.devcontainer` README](https://github.com/roostorg/osprey/blob/main/.devcontainer/README.md#development-configuration) covers what it installs and how to run the stack and tests inside it. For development without a devcontainer, see [Local Development](local.md).
-
-Running either configuration locally on a host whose kernel lacks legacy iptables support (seen on Linux 7.0), Docker inside the container fails to start with `can't initialize iptables table 'nat'`: the Docker-in-Docker feature sets up the container to use legacy iptables. Switch the container to the nftables backend, restart its Docker daemon, and start the demo again:
-
-```sh
-sudo update-alternatives --set iptables /usr/sbin/iptables-nft
-sudo update-alternatives --set ip6tables /usr/sbin/ip6tables-nft
-sudo /usr/local/share/docker-init.sh true
-bash .devcontainer/scripts/start.sh
-```
-
-The switch lasts until the container is rebuilt. Codespaces machines aren't affected.
