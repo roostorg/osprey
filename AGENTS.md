@@ -98,8 +98,9 @@ runs nothing if collection found nothing (works with GNU and macOS tools):
 
 ```bash
 ./run-tests.sh path/to/test_file.py::test_name
-./run-tests.sh --collect-only -q path/to/tests | tee /tmp/test-ids.txt
-grep '::' /tmp/test-ids.txt | awk '{l[NR]=$0} END {for (i=NR; i; i--) print l[i]}' | tr '\n' '\0' | xargs -0 -r ./run-tests.sh
+ids=$(mktemp)
+./run-tests.sh --collect-only -q path/to/tests | tee "$ids"
+grep '::' "$ids" | awk '{l[NR]=$0} END {for (i=NR; i; i--) print l[i]}' | tr '\n' '\0' | xargs -0 -r ./run-tests.sh
 ```
 
 That covers `osprey_worker`. The test container doesn't include `osprey_async_worker`
