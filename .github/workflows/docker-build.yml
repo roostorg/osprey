@@ -2,20 +2,29 @@ name: Docker Image Builds
 
 # Build-only check (nothing is pushed) that each Dockerfile still builds.
 #
-# Overlap with other workflows, so nothing is built twice for no reason:
+# Overlap with other workflows (PRs into main build the worker, UI and
+# coordinator twice; accepted so one required check covers every Dockerfile):
 #   - integration-tests.yml builds osprey_worker and osprey_ui through
 #     docker compose, but only for PRs into main.
 #   - publish-coordinator-image.yml builds the coordinator, but only for PRs
 #     into main that touch its paths.
 #   - osprey_async_worker/Dockerfile is built nowhere else.
-# This workflow has no `branches` filter, so stacked PRs are covered too.
+# The pull_request trigger has no `branches` filter, so stacked PRs are
+# covered too.
+#
+# Pushes to main build every image and write the layer cache. A PR can read
+# the cache of its base branch but never another PR's, so PRs only read it:
+# without a main run every PR would start cold and the PR-scoped entries
+# would evict main's other caches.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -38,12 +47,16 @@ jobs:
       - name: Select images whose inputs changed
         id: select
         env:
+          EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
-          echo "Changed files:"
-          echo "$changed"
+          changed=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+            echo "Changed files:"
+            echo "$changed"
+          fi
 
           # Paths each Dockerfile copies in (see its ADD/COPY lines; add to
           # these patterns when one gains a new path), plus .dockerignore and
@@ -53,7 +66,8 @@ jobs:
           ui='^osprey_ui/'
           coordinator='^(osprey_coordinator/|proto/)'
 
-          touches() { grep -Eq "$common|$1" <<<"$changed"; }
+          # Pushes to main build everything, to seed the layer cache.
+          touches() { [ "$EVENT_NAME" != "pull_request" ] || grep -Eq "$common|$1" <<<"$changed"; }
 
           # `smoke` marks images that are also started once after the build.
           images='[]'
@@ -96,7 +110,8 @@ jobs:
           tags: ${{ matrix.name }}:ci
           platforms: linux/amd64
           cache-from: type=gha,scope=docker-build-${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=docker-build-${{ matrix.name }},ignore-error=true
+          # Only main writes the cache (see the header comment).
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope=docker-build-{0},ignore-error=true', matrix.name) || '' }}
 
       - name: Smoke-start image
         if: matrix.smoke
@@ -114,7 +129,15 @@ jobs:
             -e PYTHONPATH=/osprey \
             -e OSPREY_INPUT_FILE=/osprey/osprey_async_worker/example_rules/sample_actions.jsonl \
             -e OSPREY_RULES_PATH=/osprey/osprey_async_worker/example_rules \
-            "$IMAGE"
+            "$IMAGE" 2>&1 | tee smoke.log
+
+          # A rule that errors still exits 0, so check the sink output: every
+          # sample action must have been evaluated, and none with errors.
+          grep -q '"__error_count": 0' smoke.log
+          if grep -Eq '"__error_count": [1-9]' smoke.log; then
+            echo "::error::a sample action was evaluated with rule errors"
+            exit 1
+          fi
 
   # One stable check name for branch protection: the matrix jobs above are
   # skipped or renamed depending on which files changed.
