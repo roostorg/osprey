@@ -150,7 +150,10 @@ def test_comparing_two_features_with_unsupported_operator_raises_clear_error(
     # with a message that will get surfaced to the user rather than propagating as an opaque 500.
     validated_sources = parse_query_to_validated_ast('A > B', make_rules_sources(['A', 'B']))
 
-    with pytest.raises(DruidQueryUserError, match=r'`A > B` is not supported'):
+    with pytest.raises(
+        DruidQueryUserError,
+        match=r'^`A > B` is not supported; comparing two features directly only supports `==` and `!=`$',
+    ):
         DruidQueryTransformer(validated_sources=validated_sources).transform()
 
 
@@ -179,6 +182,8 @@ def test_internal_transformer_errors_are_not_user_errors() -> None:
         get_druid_bound_query_props(node, 5)  # type: ignore[arg-type]
 
     assert not isinstance(exc_info.value, DruidQueryUserError)
+    # The node class stays in the message, so the 500 in Sentry says which node the transformer missed.
+    assert str(exc_info.value) == 'Unknown Binary Comparator: SimpleNamespace'
 
 
 class _BrokenQueryUdfArguments(ArgumentsBase):

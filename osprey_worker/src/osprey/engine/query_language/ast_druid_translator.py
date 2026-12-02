@@ -19,13 +19,23 @@ class DruidQueryTransformException(Exception):
     """
 
     def __init__(self, node: grammar.ASTNode, error: str):
-        super().__init__(error)
+        super().__init__(self._format_message(node, error))
         self.node = node
+
+    @staticmethod
+    def _format_message(node: grammar.ASTNode, error: str) -> str:
+        # Internal failures name the node class, so the 500 that reaches Sentry says which node it was.
+        return f'{error}: {node.__class__.__name__}'
 
 
 class DruidQueryUserError(DruidQueryTransformException):
     """The subset of DruidQueryTransformException caused by a query that's invalid in a way a user could
     plausibly hit and understand -- safe to surface directly as a 400."""
+
+    @staticmethod
+    def _format_message(node: grammar.ASTNode, error: str) -> str:
+        # Shown to the user as is, so no internal node class name.
+        return error
 
 
 class DruidQueryTransformer:
