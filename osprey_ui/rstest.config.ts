@@ -1,6 +1,10 @@
 import { defineConfig } from '@rstest/core';
+import { pluginReact } from '@rsbuild/plugin-react';
 
+// Compile .tsx with the automatic JSX runtime, matching rsbuild.config.ts.
 export default defineConfig({
+  testEnvironment: 'jsdom',
+  plugins: [pluginReact()],
   coverage: {
     // Off for `pnpm run test`; `pnpm run test:coverage` turns it on.
     enabled: false,
