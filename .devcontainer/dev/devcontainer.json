@@ -2,11 +2,13 @@
   "name": "Osprey development",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {},
     "ghcr.io/devcontainers/features/node:1": {
       "version": "22.22"
     },
-    "ghcr.io/devcontainers/features/rust:1": {}
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "1.100.0"
+    }
   },
   "hostRequirements": {
     "cpus": 4,
@@ -14,6 +16,8 @@
     "storage": "32gb"
   },
   "containerEnv": {
+    "COMPOSE_PROJECT_NAME": "osprey",
+    "COMPOSE_FILE": "${containerWorkspaceFolder}/docker-compose.yaml:${containerWorkspaceFolder}/.devcontainer/docker-compose.codespaces.yaml",
     "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0",
     "REACT_APP_API_BASE_URL": "/api",
     "UV_LINK_MODE": "copy"

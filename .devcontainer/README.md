@@ -75,8 +75,9 @@ ready sooner and stays light until you need the stack.
   VS Code's Dev Containers extension asks which configuration to open; with the CLI, run
   `npx @devcontainers/cli up --workspace-folder . --config .devcontainer/dev/devcontainer.json`.
 - **Tools**: Python (from `.python-version`, installed by uv), uv, Node 22.22 with Corepack
-  and pnpm, Rust stable with `protoc`, and Docker. [install-tools.sh](dev/install-tools.sh)
-  installs what the devcontainer features don't.
+  and pnpm, Rust (the version pinned in `osprey_coordinator/rust-toolchain.toml`) with
+  `protoc`, and Docker. [install-tools.sh](dev/install-tools.sh) installs what the
+  devcontainer features don't.
 - **Dependencies**: [install-deps.sh](dev/install-deps.sh) runs `uv sync --dev`,
   `pnpm install --frozen-lockfile` and `pre-commit install`, at creation, in prebuilds and when
   the codespace's content updates.
@@ -86,3 +87,7 @@ ready sooner and stays light until you need the stack.
   start` also works, once the demo's `osprey-ui` container is stopped (`docker compose stop
   osprey-ui`), because both use port 5002; the container sets `REACT_APP_API_BASE_URL=/api` so
   it works through Codespaces' forwarded port.
+- **`docker compose`** in the terminal targets the same stack as `start.sh` (`COMPOSE_FILE`
+  is set), so `docker compose ps` or `docker compose logs -f osprey-worker` work as in the
+  demo. `COMPOSE_PROFILES` isn't set, so a plain `docker compose up -d` leaves out the
+  test-data producer; `start.sh` adds it.
