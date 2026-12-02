@@ -14,8 +14,8 @@ runs:
       env:
         # Bump both together. Take the sha256 for trivy_<version>_Linux-64bit.tar.gz
         # from the release's trivy_<version>_checksums.txt.
-        TRIVY_VERSION: "0.76.1"
-        TRIVY_SHA256: "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0"
+        TRIVY_VERSION: "0.76.2"
+        TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
       run: |
         set -euo pipefail
         tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
