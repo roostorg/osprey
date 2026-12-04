@@ -2,8 +2,10 @@ name: Docker Image Builds
 
 # Build-only check (nothing is pushed) that each Dockerfile still builds.
 #
-# Overlap with other workflows (PRs into main build the worker, UI and
-# coordinator twice; accepted so one required check covers every Dockerfile):
+# Overlap with other workflows (PRs into main build the worker and UI twice,
+# and the coordinator twice when the PR touches its paths; pushes to main
+# build it here as well as in publish-coordinator-image.yml. Accepted so one
+# required check covers every Dockerfile):
 #   - integration-tests.yml builds osprey_worker and osprey_ui through
 #     docker compose, but only for PRs into main.
 #   - publish-coordinator-image.yml builds the coordinator, but only for PRs
@@ -123,6 +125,9 @@ jobs:
           # writes to stdout, then exits: no Kafka or Postgres needed. This
           # catches what a build can't, like a broken import or a missing
           # entrypoint. Same settings as docker-compose.async-worker.yaml.
+          # pipefail: the default `run:` shell has none, and tee would hide a
+          # crash of the container.
+          set -o pipefail
           docker run --rm \
             -e DD_DOGSTATSD_DISABLE=True \
             -e DD_TRACE_ENABLED=False \
@@ -133,7 +138,12 @@ jobs:
 
           # A rule that errors still exits 0, so check the sink output: every
           # sample action must have been evaluated, and none with errors.
-          grep -q '"__error_count": 0' smoke.log
+          expected="$(wc -l < osprey_async_worker/example_rules/sample_actions.jsonl)"
+          clean="$(grep -c '"__error_count": 0' smoke.log || true)"
+          if [ "$clean" -ne "$expected" ]; then
+            echo "::error::expected $expected clean results, got $clean"
+            exit 1
+          fi
           if grep -Eq '"__error_count": [1-9]' smoke.log; then
             echo "::error::a sample action was evaluated with rule errors"
             exit 1
