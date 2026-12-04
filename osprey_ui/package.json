@@ -31,7 +31,7 @@
     "react-router-dom": "5.2.0",
     "react-virtualized": "9.22.6",
     "tippy.js": "^6.3.7",
-    "zustand": "3.5.2"
+    "zustand": "3.7.2"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
