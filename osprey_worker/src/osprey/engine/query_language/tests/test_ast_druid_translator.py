@@ -153,3 +153,19 @@ def test_boolean_comparisons_match_how_druid_stores_booleans(
     transformed_query = DruidQueryTransformer(validated_sources=validated_sources).transform()
 
     assert transformed_query == {'filter': expected_filter}
+
+
+@pytest.mark.parametrize(
+    'query, expected_filter',
+    [
+        ('A != 1', {'type': 'not', 'field': {'type': 'selector', 'dimension': 'A', 'value': 1}}),
+        ('A != None', {'type': 'not', 'field': {'type': 'selector', 'dimension': 'A', 'value': None}}),
+    ],
+)
+def test_not_equals_literal_negates_selector(
+    make_rules_sources: MakeRulesSourcesFunction, query: str, expected_filter: dict[str, object]
+) -> None:
+    validated_sources = parse_query_to_validated_ast(query, make_rules_sources(['A']))
+    transformed_query = DruidQueryTransformer(validated_sources=validated_sources).transform()
+
+    assert transformed_query == {'filter': expected_filter}
