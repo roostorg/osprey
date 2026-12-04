@@ -9,8 +9,9 @@ from typing import Any
 
 from osprey.worker.lib.osprey_shared.labels import LabelStatus
 from osprey.worker.lib.storage.types import Enum
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Integer, Text, and_, func, or_
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, Text, and_, func, inspect, or_, text
 from sqlalchemy.dialects.postgresql import ARRAY, INTERVAL, JSONB
+from sqlalchemy.engine import Connection
 
 from ..bulk_label import TaskStatus
 from .postgres import Model, scoped_session
@@ -44,7 +45,7 @@ class BulkLabelTask(Model):
     label_reason = Column(Text, nullable=False)
     label_expiry = Column(DateTime(timezone=True))
 
-    task_status = Column(Enum(TaskStatus, name='task_status', create_type=True), nullable=False)
+    task_status = Column(Enum(TaskStatus, name='bulk_label_task_status', create_type=True), nullable=False)
     entities_collected = Column(Integer, nullable=False, default=0)
     entities_labeled = Column(Integer, nullable=False, default=0)
     total_entities_to_label = Column(Integer, nullable=True)
@@ -130,6 +131,21 @@ class BulkLabelTask(Model):
             'query_start': self.query['start'],  # Stored as a POSIX already
             'query_end': self.query['end'],  # Stored as a POSIX already
         }
+
+    def get_selected_entity_ids(self) -> list[str] | None:
+        with scoped_session() as session:
+            selection = session.get(BulkLabelSelection, self.id)
+            return selection.entity_ids if selection is not None else None
+
+    def save_selected_entity_ids(self, entity_ids: list[str]) -> None:
+        task_id = self.id
+        assert task_id is not None
+        with scoped_session(commit=True) as session:
+            session.add(self)
+            session.add(BulkLabelSelection(task_id=task_id, entity_ids=entity_ids))
+            self.total_entities_to_label = len(entity_ids)
+            self.entities_collected = len(entity_ids)
+            self.task_status = TaskStatus.LABELLING
 
     def iterate_entity_indices(self) -> Iterator[int]:
         last_heartbeat_time = time.time()
@@ -261,3 +277,33 @@ class BulkLabelTask(Model):
             self.task_status = status
             self.result = result
             self.updated_at = func.now()
+
+
+class BulkLabelSelection(Model):
+    __tablename__ = 'bulk_label_selections'
+
+    task_id: int = Column(BigInteger, ForeignKey('bulk_label_tasks.id', ondelete='CASCADE'), primary_key=True)
+    entity_ids: list[str] = Column(ARRAY(Text), nullable=False)
+
+
+def migrate_bulk_label_task_status(connection: Connection) -> None:
+    # Older databases share task_status with file-based bulk actions, which use different values.
+    column = next(
+        column
+        for column in inspect(connection).get_columns(BulkLabelTask.__tablename__)
+        if column['name'] == 'task_status'
+    )
+    if column['type'].name != 'task_status':
+        return
+
+    BulkLabelTask.__table__.c.task_status.type.create(connection, checkfirst=True)
+    connection.execute(
+        text("""
+        ALTER TABLE bulk_label_tasks
+        ALTER COLUMN task_status TYPE bulk_label_task_status
+        USING (CASE task_status::text
+            WHEN 'RUNNING' THEN 'RUNNING_DEPRECATED'
+            ELSE task_status::text
+        END)::bulk_label_task_status
+    """)
+    )

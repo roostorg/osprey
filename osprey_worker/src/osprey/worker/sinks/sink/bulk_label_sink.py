@@ -1,12 +1,12 @@
 import time
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import sentry_sdk
 from osprey.engine.language_types.entities import EntityT
 from osprey.engine.language_types.labels import LabelStatus
-from osprey.worker.lib.bulk_label import TaskStatus
+from osprey.worker.lib.bulk_label import BULK_LABEL_DEFAULT_LIMIT, TaskStatus
 from osprey.worker.lib.discovery.exceptions import ServiceUnavailable
 from osprey.worker.lib.instruments import metrics
 from osprey.worker.lib.osprey_engine import OspreyEngine
@@ -40,7 +40,6 @@ DEFAULT_BULK_LABEL_COLLECTING_HEARTBEAT = 360  # 6min, 1min over Druid timeout
 # split up into smaller queries.
 NO_LIMIT_BULK_LABEL_DRUID_QUERY_TIMEOUT = 180 * 1000  # 3min
 NO_LIMIT_BULK_LABEL_COLLECTING_HEARTBEAT = 240  # 4 min, 1min over Druid timeout
-BULK_LABEL_DEFAULT_LIMIT = 100_000
 # A threshold is required for topN queries, Druid theoretically allows the max value for a 32-bit integer as the
 # upper limit, but in practice higher upper thresholds can cause unexpected failures
 BULK_LABEL_NO_LIMIT_SIZE = 20_000_000
@@ -136,23 +135,16 @@ class BulkLabelSink(BaseSink):
             claim_until_seconds=claim_until_seconds,
         )
 
-        # these are stored as posix timestamp floats
-        query_start = float(query['start'])
-        query_end = float(query['end'])
-        time_delta = query_end - query_start
-
-        def convert_dict_to_top_n_query(query: Any) -> TopNDruidQuery:
-            query['start'] = datetime.fromtimestamp(query['start'])
-            query['end'] = datetime.fromtimestamp(query['end'])
-            return TopNDruidQuery(**query)
-
-        if task.no_limit and time_delta > NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX:
-            for next_start in range(int(query_start), int(query_end), NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX):
-                next_end = min(next_start + NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX, query_end)
-                query['start'], query['end'] = float(next_start), float(next_end)
-                queries.append(convert_dict_to_top_n_query(query))
+        query_start = datetime.fromtimestamp(query['start'], tz=timezone.utc)
+        query_end = datetime.fromtimestamp(query['end'], tz=timezone.utc)
+        split_duration = timedelta(seconds=NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX)
+        if task.no_limit and query_end - query_start > split_duration:
+            while query_start < query_end:
+                next_end = query_start + min(split_duration, query_end - query_start)
+                queries.append(TopNDruidQuery(**{**query, 'start': query_start, 'end': next_end}))
+                query_start = next_end
         else:
-            queries.append(convert_dict_to_top_n_query(query))
+            queries.append(TopNDruidQuery(**{**query, 'start': query_start, 'end': query_end}))
 
         return queries
 
@@ -265,58 +257,57 @@ class BulkLabelSink(BaseSink):
     def _process_task(self, task: BulkLabelTask) -> None:
         logger.info(f'[task_id:{task.id}] Starting bulk label task')
 
-        entity_ids: set[str] = self._collect_entity_ids(task)
-        # https://docs.sqlalchemy.org/en/14/orm/extensions/mypy.html#introspection-of-columns-based-on-typeengine
-        assert task.expected_total_entities_to_label is not None
-        assert task.excluded_entities is not None
         assert isinstance(task.dimension, str)
-        if not task.total_entities_to_label:
-            task.total_entities_to_label = len(entity_ids)
+        entity_ids = task.get_selected_entity_ids()
+        if entity_ids is None:
+            if task.entities_labeled or task.total_entities_to_label is not None:
+                raise UnretryableTaskException('Cannot resume labeling without the original entity selection')
+            entity_ids = sorted(self._collect_entity_ids(task))
+            self._check_expected_entity_count(task, len(entity_ids))
+            task.save_selected_entity_ids(entity_ids)
+        else:
+            assert task.entities_labeled is not None
+            task.heartbeat(status=TaskStatus.LABELLING, new_entity_count=task.entities_labeled)
 
-        def _assert_actual_entity_count_is_within_margin_of_error() -> None:
-            # This check will allow a bypass of the expected entity margin of error check if the expected
-            # entity count is <= 0, which can happen if the bulk job is sent before the approximate entity
-            # count calculation is complete.
-            assert task.expected_total_entities_to_label is not None
-            assert task.total_entities_to_label is not None
-            actual_entity_count = task.total_entities_to_label
-            expected_entity_count = task.expected_total_entities_to_label
-            if expected_entity_count > 0:
-                error = abs((expected_entity_count - actual_entity_count) / expected_entity_count)
-                if error > EXPECTED_ENTITY_MARGIN_OF_ERROR:
-                    raise UnretryableTaskException(
-                        f'Expected {expected_entity_count} entities, got {actual_entity_count}'
-                        f' (margin of error: {round(error * 100)}%)'
-                    )
-
-        try:
-            _assert_actual_entity_count_is_within_margin_of_error()
-        except UnretryableTaskException as exception:
-            excluded_entity_count = len(task.excluded_entities)
-            if excluded_entity_count > 0:
-                # If we exclude entities but aren't in margin of error for the entity count we have collected,
-                # let's assume good intent on the caller and check that the (expected count - excluded count)
-                # matches within the margin of error. If such is the case, the expected count will be updated.
-                task.expected_total_entities_to_label = task.expected_total_entities_to_label - excluded_entity_count
-                _assert_actual_entity_count_is_within_margin_of_error()
-            else:
-                raise exception
-
+        assert task.total_entities_to_label is not None
         if task.total_entities_to_label >= BULK_LABEL_NO_LIMIT_SIZE:
             logger.warning(
                 f'At upper threshold for bulk jobs. [task_id:{task.id}] bulk label job may not label all entities.'
             )
 
         entity_type = self._engine.get_feature_name_to_entity_type_mapping()[task.dimension]
-        # A sorted list allows us to expect the same indicies in the end, no matter the collection process.
-        entity_ids_list = sorted(list(entity_ids))
-        # This range resumes work at the place last left off
+        # Checkpoints refer to positions in the persisted selection.
         for current_entity_index in task.iterate_entity_indices():
-            entity_id = entity_ids_list[current_entity_index]
+            entity_id = entity_ids[current_entity_index]
             entity = EntityT(type=entity_type, id=entity_id)
             self._apply_label_mutations(entity, task)
 
         self._send_bulk_job_analytics(task)
+
+    @staticmethod
+    def _check_expected_entity_count(task: BulkLabelTask, actual_count: int) -> None:
+        expected_count = task.expected_total_entities_to_label
+        assert expected_count is not None
+        assert task.excluded_entities is not None
+
+        if expected_count <= 0:
+            return
+
+        error = abs(expected_count - actual_count) / expected_count
+        if error <= EXPECTED_ENTITY_MARGIN_OF_ERROR:
+            return
+
+        if task.excluded_entities:
+            # Some callers supply the count before applying their exclusions.
+            expected_count -= len(task.excluded_entities)
+            error = abs(expected_count - actual_count) / expected_count if expected_count > 0 else 0
+            if error <= EXPECTED_ENTITY_MARGIN_OF_ERROR:
+                task.expected_total_entities_to_label = expected_count
+                return
+
+        raise UnretryableTaskException(
+            f'Expected {expected_count} entities, got {actual_count} (margin of error: {round(error * 100)}%)'
+        )
 
     def _send_bulk_job_analytics(self, task: BulkLabelTask) -> None:
         assert isinstance(task.id, int)

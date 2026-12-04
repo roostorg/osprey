@@ -3,7 +3,7 @@
 The Operate section contains tools for running bulk labeling jobs and reviewing their results. These operations can affect a large number of entities at once, so Osprey includes safeguards to help prevent unintended impact.
 
 > [!WARNING]
-> **Implementation in Progress** Bulk Actions and Bulk Labels are not yet fully hooked up from the UI. In order to use this feature, you can use the CLI bulk label or one-off labeling from the Query page.
+> **File uploads** from the Bulk Actions page are still in development. To label from a query, use Bulk Edit Labels on the Query page.
 
 ## Bulk Actions
 
@@ -14,10 +14,15 @@ Bulk Actions let you apply a label to every entity matching the current query; u
 
 ### Starting a bulk action
 
-There are two ways to start a bulk action:
+Open **Bulk Edit Labels** from the entity dimension in the Query page. The drawer uses your current query, including any entity filter. After submission, use the returned task ID to monitor the job in **Bulk Job History**.
 
-1. **Bulk Actions** → **Create New Job** to create a job from an uploaded file of entities
-2. **From the Query page**: use the bulk label drawer in the chart column, which pre-fills the query from your current session
+Query bulk labeling requires a configured labels provider and a running bulk-label sink. The sink shares the UI API's database and rules configuration. Run the sink in a separate terminal once the example Docker Compose stack is up.
+
+```sh
+docker compose exec osprey-ui-api uv run python3.11 -m osprey.worker.cli.sinks run-bulk-label-sink --no-pooled
+```
+
+The caller needs `CAN_BULK_LABEL`, unrestricted `CAN_VIEW_EVENTS_BY_ACTION`, `CAN_VIEW_EVENTS_BY_ENTITY` and `CAN_MUTATE_ENTITIES`, and `CAN_MUTATE_LABELS` for the chosen label. The sink reruns the query after submission.
 
 ![The Bulk Edit Labels form for roughly 9,800 entities matching a query, with label name, status, reason, and expiration fields](../images/bulk-label.png)
 
@@ -30,7 +35,7 @@ Each labeling job takes:
 - A reason (required for all labeling operations)
 - An optional expiration
 
-Standard bulk jobs are limited to 100,000 entities; the form has a checkbox to remove the limit for larger jobs.
+Standard bulk jobs are limited to 100,000 entities; the form has a checkbox to remove the limit for callers with `CAN_BULK_LABEL_WITH_NO_LIMIT`.
 
 ### Monitoring jobs
 

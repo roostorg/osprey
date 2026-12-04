@@ -267,9 +267,9 @@ class LabelsProvider(ExternalService[EntityT[Any], EntityLabels]):
             with self._labels_service.read_modify_write_labels_atomically(entity) as entity_labels:
                 result = self._compute_new_labels_from_mutations(entity_labels, mutations)
             return result
-        except Exception as e:
-            logger.error(f'Could not read-modify-write labels for entity {entity.__repr__()}:', e)
-            raise e
+        except Exception:
+            logger.exception('Could not read-modify-write labels for entity %r', entity)
+            raise
 
     def cache_ttl(self) -> timedelta | None:
         return timedelta(minutes=1)
