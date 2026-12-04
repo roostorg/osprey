@@ -26,17 +26,12 @@
 
 .sidebarHeader {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   height: 48px;
-  padding: 0 12px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--divider);
-}
-
-/* Tighten padding and shrink the toggle so the bird mark + toggle fit in the
-   56px-wide collapsed sidebar (mark 18 + gap + toggle 24 + 4px padding × 2 = 52). */
-.sidebarCollapsed .sidebarHeader {
-  padding: 0 4px;
 }
 
 .logoLink {
@@ -48,20 +43,16 @@
 
 .collapseButton {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  width: 32px;
+  height: 40px;
+  width: 40px;
   border: none;
   background: transparent;
   color: var(--icon-primary);
   cursor: pointer;
   border-radius: 4px;
-}
-
-.sidebarCollapsed .collapseButton {
-  height: 24px;
-  width: 24px;
 }
 
 .collapseButton:hover {
