@@ -20,6 +20,7 @@ For more information about each release including git tags and artifacts, see [R
 ### Changed
 
 - UI API event, entity, bulk action and rules visualizer endpoints now require `Content-Type: application/json` on request bodies ([#502](https://github.com/roostorg/osprey/pull/502) by [@ThisIsMissEm](https://github.com/ThisIsMissEm))
+- Coordinator image now runs on `debian:trixie-slim` instead of the full Rust toolchain image ([#587](https://github.com/roostorg/osprey/pull/587) by [@reitblatt](https://github.com/reitblatt))
 
 ### Removed
 
