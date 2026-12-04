@@ -31,12 +31,13 @@ _TASK_TOTAL_ENTITIES_RETURNED = _TASK_TOTAL_VALID_ENTITIES + len(_TASK_NULLISH_E
 
 
 @pytest.fixture(autouse=True)
-def mock_top_n_druid_query(mocker: MockFixture) -> None:
+def mock_top_n_druid_query(mocker: MockFixture) -> MagicMock:
     execute = mocker.patch('osprey.worker.sinks.sink.bulk_label_sink.TopNDruidQuery.execute')
     fake_result: list[dict[str, str | None]] = [{'UserId': str(x)} for x in range(_TASK_TOTAL_VALID_ENTITIES)]
     fake_result += _TASK_NULLISH_ENTITIES
 
     execute.return_value = ({'result': fake_result},)
+    return execute
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,12 @@ def create_bulk_label_sink_with_single_task(
     heartbeat_mock = MagicMock()
     release_mock = MagicMock()
     analytics_mock = MagicMock()
+
+    def save_selection(entity_ids: list[str]) -> None:
+        task.total_entities_to_label = len(entity_ids)
+
+    setattr(task, 'get_selected_entity_ids', MagicMock(return_value=None))
+    setattr(task, 'save_selected_entity_ids', MagicMock(side_effect=save_selection))
     setattr(task, 'heartbeat', heartbeat_mock)
     setattr(task, 'release', release_mock)
     setattr(BulkLabelSink, '_send_bulk_job_analytics', analytics_mock)
@@ -170,6 +177,35 @@ def test_bulk_label_retries() -> None:
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.RETRYING, result=repr(exc))
     sink_and_mocks.analytics_mock.assert_not_called()
+
+
+def test_bulk_label_retry_uses_original_selection(mock_top_n_druid_query: MagicMock) -> None:
+    sink_and_mocks = create_bulk_label_sink_with_single_task(attempts=2, expected_total_entities_to_label=2)
+    sink_and_mocks.task.total_entities_to_label = 2
+    sink_and_mocks.task.entities_labeled = 1
+    sink_and_mocks.task.get_selected_entity_ids.return_value = ['B', 'C']
+    mock_top_n_druid_query.return_value = ({'result': [{'UserId': 'A'}, {'UserId': 'B'}, {'UserId': 'C'}]},)
+
+    sink_and_mocks.sink.run()
+
+    mock_top_n_druid_query.assert_not_called()
+    sink_and_mocks.labels_provider_mock.apply_entity_label_mutations.assert_called_once()
+    entity = sink_and_mocks.labels_provider_mock.apply_entity_label_mutations.call_args.kwargs['entity']
+    assert entity.id == 'C'
+    sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.COMPLETE)
+
+
+def test_bulk_label_cannot_resume_legacy_checkpoint_without_selection() -> None:
+    sink_and_mocks = create_bulk_label_sink_with_single_task(attempts=2)
+    sink_and_mocks.task.entities_labeled = 1
+
+    sink_and_mocks.sink.run()
+
+    sink_and_mocks.labels_provider_mock.apply_entity_label_mutations.assert_not_called()
+    sink_and_mocks.release_mock.assert_called_once_with(
+        status=TaskStatus.FAILED,
+        result=repr(UnretryableTaskException('Cannot resume labeling without the original entity selection')),
+    )
 
 
 def test_bulk_label_fails() -> None:
@@ -274,6 +310,8 @@ def test_bulk_label_no_limit_multiple_queries() -> None:
 
     query = sink_and_mocks.task.query
     assert isinstance(query, dict)
+    query['start'] += 0.5
+    query['end'] -= 0.3
 
     expected_topN_query_one = TopNDruidQuery(
         start=datetime.fromtimestamp(query['start'], tz=timezone.utc),

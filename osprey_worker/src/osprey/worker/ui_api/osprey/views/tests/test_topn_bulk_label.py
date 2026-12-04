@@ -23,7 +23,9 @@ ABILITY_NAMES = (
 
 def rules_sources(**scopes: dict) -> dict[str, str]:
     return {
-        'main.sml': "UserId = Entity(type='User', id='1')\nGuildId = Entity(type='Guild', id='1')",
+        'main.sml': (
+            "UserId = Entity(type='User', id='1')\nGuildId = Entity(type='Guild', id='1')\nActionName = GetActionName()"
+        ),
         'config.yaml': json.dumps(
             {
                 'labels': {'bulk_reviewed': {'valid_for': ['User']}},
@@ -46,7 +48,7 @@ def bulk_label_payload() -> dict:
     return {
         'start': '2026-11-30T13:00:00+03:00',
         'end': '2026-11-30T11:00:00Z',
-        'query_filter': '',
+        'query_filter': 'ActionName == "create_post"',
         'entity': {'id': '1', 'type': 'Guild', 'feature_filters': ['GuildId']},
         'dimension': 'UserId',
         'excluded_entities': ['bulk-test-excluded'],
@@ -70,6 +72,7 @@ def test_submit_and_complete_query_bulk_label(client: 'FlaskClient[Response]', b
     task = BulkLabelTask.claim()
     assert task is not None
     assert task.id == task_id
+    assert task.query['query_filter'] == bulk_label_payload['query_filter']
     assert task.query['entity'] == bulk_label_payload['entity']
     assert task.query['start'] == 1796032800
     assert task.query['end'] == 1796036400
@@ -98,8 +101,11 @@ def test_submit_and_complete_query_bulk_label(client: 'FlaskClient[Response]', b
     query = druid.client._post.call_args.args[0].query_dict
     assert query['intervals'] == '2026-11-30T10:00:00+00:00/2026-11-30T11:00:00+00:00'
     assert query['filter'] == {
-        'type': 'or',
-        'fields': [{'type': 'selector', 'dimension': 'GuildId', 'value': '1'}],
+        'type': 'and',
+        'fields': [
+            {'type': 'selector', 'dimension': 'ActionName', 'value': 'create_post'},
+            {'type': 'or', 'fields': [{'type': 'selector', 'dimension': 'GuildId', 'value': '1'}]},
+        ],
     }
     assert query['dimension'] == 'UserId'
     assert query['threshold'] == 100_000
@@ -110,6 +116,9 @@ def test_submit_and_complete_query_bulk_label(client: 'FlaskClient[Response]', b
     assert history['label_status'] == 'ADDED'
     assert history['initiated_by'] == 'local-dev@localhost'
     assert client.get(url_for('bulk_history.get_last_n_bulk_label_task')).json[0] == history
+    saved_task = BulkLabelTask.get_one(task_id)
+    assert saved_task is not None
+    assert saved_task.get_selected_entity_ids() == ['bulk-test-matching']
 
     matching = provider.get_from_service(EntityT(type='User', id='bulk-test-matching'))
     excluded = provider.get_from_service(EntityT(type='User', id='bulk-test-excluded'))

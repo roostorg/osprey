@@ -22,7 +22,7 @@ def sqlalchemy_session() -> Iterator[Session]:
 @pytest.fixture(autouse=True)
 def wipe_db(sqlalchemy_session: Session) -> None:
     with scoped_session(commit=True) as session:
-        session.execute('TRUNCATE TABLE bulk_label_tasks')
+        session.execute('TRUNCATE TABLE bulk_label_selections, bulk_label_tasks')
         print('truncating table')
 
 

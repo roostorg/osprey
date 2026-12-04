@@ -9,7 +9,7 @@ from typing import Any
 
 from osprey.worker.lib.osprey_shared.labels import LabelStatus
 from osprey.worker.lib.storage.types import Enum
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Integer, Text, and_, func, inspect, or_, text
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, Text, and_, func, inspect, or_, text
 from sqlalchemy.dialects.postgresql import ARRAY, INTERVAL, JSONB
 from sqlalchemy.engine import Connection
 
@@ -131,6 +131,21 @@ class BulkLabelTask(Model):
             'query_start': self.query['start'],  # Stored as a POSIX already
             'query_end': self.query['end'],  # Stored as a POSIX already
         }
+
+    def get_selected_entity_ids(self) -> list[str] | None:
+        with scoped_session() as session:
+            selection = session.get(BulkLabelSelection, self.id)
+            return selection.entity_ids if selection is not None else None
+
+    def save_selected_entity_ids(self, entity_ids: list[str]) -> None:
+        task_id = self.id
+        assert task_id is not None
+        with scoped_session(commit=True) as session:
+            session.add(self)
+            session.add(BulkLabelSelection(task_id=task_id, entity_ids=entity_ids))
+            self.total_entities_to_label = len(entity_ids)
+            self.entities_collected = len(entity_ids)
+            self.task_status = TaskStatus.LABELLING
 
     def iterate_entity_indices(self) -> Iterator[int]:
         last_heartbeat_time = time.time()
@@ -262,6 +277,13 @@ class BulkLabelTask(Model):
             self.task_status = status
             self.result = result
             self.updated_at = func.now()
+
+
+class BulkLabelSelection(Model):
+    __tablename__ = 'bulk_label_selections'
+
+    task_id: int = Column(BigInteger, ForeignKey('bulk_label_tasks.id', ondelete='CASCADE'), primary_key=True)
+    entity_ids: list[str] = Column(ARRAY(Text), nullable=False)
 
 
 def migrate_bulk_label_task_status(connection: Connection) -> None:
