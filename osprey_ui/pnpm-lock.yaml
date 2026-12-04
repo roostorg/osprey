@@ -87,8 +87,8 @@ importers:
         specifier: ^6.3.7
         version: 6.3.7
       zustand:
-        specifier: 3.5.2
-        version: 3.5.2(react@18.3.1)
+        specifier: 3.7.2
+        version: 3.7.2(react@18.3.1)
     devDependencies:
       '@eslint/js':
         specifier: 9.39.5
@@ -2827,8 +2827,9 @@ packages:
   zrender@6.1.0:
     resolution: {integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==}
 
-  zustand@3.5.2:
-    resolution: {integrity: sha512-HUCQI9O77/D/zvoWPNv4dwLriiiY2xtEqnQ0TVY8uaPjmOHls04Okd0w3sWUE9Ex2LaYlSk11DbPPIOZ6shEWg==}
+  zustand@3.7.2:
+    resolution: {integrity: sha512-PIJDIZKtokhof+9+60cpockVOq05sJzHCriyvaLBmEJixseQ1a5Kdov6fWZfWOu5SK9c+FhH1jU0tntLxRJYMA==}
+    engines: {node: '>=12.7.0'}
     peerDependencies:
       react: '>=16.8'
     peerDependenciesMeta:
@@ -5919,6 +5920,6 @@ snapshots:
     dependencies:
       tslib: 2.3.0
 
-  zustand@3.5.2(react@18.3.1):
+  zustand@3.7.2(react@18.3.1):
     optionalDependencies:
       react: 18.3.1
