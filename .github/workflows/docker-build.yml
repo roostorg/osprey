@@ -1,0 +1,169 @@
+name: Docker Image Builds
+
+# Build-only check (nothing is pushed) that each Dockerfile still builds.
+#
+# Overlap with other workflows (PRs into main build the worker and UI twice,
+# and the coordinator twice when the PR touches its paths; pushes to main
+# build it here as well as in publish-coordinator-image.yml. Accepted so one
+# required check covers every Dockerfile):
+#   - integration-tests.yml builds osprey_worker and osprey_ui through
+#     docker compose, but only for PRs into main.
+#   - publish-coordinator-image.yml builds the coordinator, but only for PRs
+#     into main that touch its paths.
+#   - osprey_async_worker/Dockerfile is built nowhere else.
+# The pull_request trigger has no `branches` filter, so stacked PRs are
+# covered too.
+#
+# Pushes to main build every image and write the layer cache. A PR can read
+# the cache of its base branch but never another PR's, so PRs only read it:
+# without a main run every PR would start cold and the PR-scoped entries
+# would evict main's other caches.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Select images to build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so the merge base with the PR's base branch exists.
+          fetch-depth: 0
+
+      - name: Select images whose inputs changed
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+            echo "Changed files:"
+            echo "$changed"
+          fi
+
+          # Paths each Dockerfile copies in (see its ADD/COPY lines; add to
+          # these patterns when one gains a new path), plus .dockerignore and
+          # this workflow. Each Dockerfile lives in a directory matched here.
+          common='^(\.dockerignore|\.github/workflows/docker-build\.yml)$'
+          python='^(uv\.lock|pyproject\.toml|README\.md|LICENSE\.md|entrypoint\.sh|osprey_worker/|osprey_async_worker/|osprey_rpc/|example_plugins/|example_atproto_plugins/|example_rules/|example_atproto_rules/)'
+          ui='^osprey_ui/'
+          coordinator='^(osprey_coordinator/|proto/)'
+
+          # Pushes to main build everything, to seed the layer cache.
+          touches() { [ "$EVENT_NAME" != "pull_request" ] || grep -Eq "$common|$1" <<<"$changed"; }
+
+          # `smoke` marks images that are also started once after the build.
+          images='[]'
+          add() { images="$(jq -c --arg n "$1" --arg f "$2" --argjson s "$3" '. + [{name: $n, dockerfile: $f, smoke: $s}]' <<<"$images")"; }
+
+          touches "$python"      && add osprey_worker       osprey_worker/Dockerfile       false
+          touches "$python"      && add osprey_async_worker osprey_async_worker/Dockerfile true
+          touches "$ui"          && add osprey_ui           osprey_ui/Dockerfile           false
+          touches "$coordinator" && add osprey_coordinator  osprey_coordinator/Dockerfile  false
+
+          echo "matrix=$images" >> "$GITHUB_OUTPUT"
+          echo "Selected: $images"
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.matrix != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          push: false
+          load: ${{ matrix.smoke }}
+          tags: ${{ matrix.name }}:ci
+          platforms: linux/amd64
+          cache-from: type=gha,scope=docker-build-${{ matrix.name }}
+          # Only main writes the cache (see the header comment).
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope=docker-build-{0},ignore-error=true', matrix.name) || '' }}
+
+      - name: Smoke-start image
+        if: matrix.smoke
+        timeout-minutes: 5
+        env:
+          IMAGE: ${{ matrix.name }}:ci
+        run: |
+          # The async worker reads a JSONL file, evaluates the sample rules and
+          # writes to stdout, then exits: no Kafka or Postgres needed. This
+          # catches what a build can't, like a broken import or a missing
+          # entrypoint. Same settings as docker-compose.async-worker.yaml.
+          # pipefail: the default `run:` shell has none, and tee would hide a
+          # crash of the container.
+          set -o pipefail
+          docker run --rm \
+            -e DD_DOGSTATSD_DISABLE=True \
+            -e DD_TRACE_ENABLED=False \
+            -e PYTHONPATH=/osprey \
+            -e OSPREY_INPUT_FILE=/osprey/osprey_async_worker/example_rules/sample_actions.jsonl \
+            -e OSPREY_RULES_PATH=/osprey/osprey_async_worker/example_rules \
+            "$IMAGE" 2>&1 | tee smoke.log
+
+          # A rule that errors still exits 0, so check the sink output: every
+          # sample action must have been evaluated, and none with errors.
+          expected="$(wc -l < osprey_async_worker/example_rules/sample_actions.jsonl)"
+          clean="$(grep -c '"__error_count": 0' smoke.log || true)"
+          if [ "$clean" -ne "$expected" ]; then
+            echo "::error::expected $expected clean results, got $clean"
+            exit 1
+          fi
+          if grep -Eq '"__error_count": [1-9]' smoke.log; then
+            echo "::error::a sample action was evaluated with rule errors"
+            exit 1
+          fi
+
+  # One stable check name for branch protection: the matrix jobs above are
+  # skipped or renamed depending on which files changed.
+  docker-builds:
+    name: Docker builds
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any build failed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          # Anything but success or skipped (no image needed building) fails.
+          if jq -e 'all(. == "success" or . == "skipped") | not' <<<"$RESULTS" >/dev/null; then
+            exit 1
+          fi
