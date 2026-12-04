@@ -53,9 +53,12 @@ def create_schema(engine: sqlalchemy.engine.Engine) -> None:
     The lock is transaction-scoped and the DDL runs in that same transaction, so the lock is
     released only when the new schema commits and becomes visible to the next process.
     """
+    from .bulk_label_task import migrate_bulk_label_task_status
+
     with engine.begin() as connection:
         connection.execute(sqlalchemy.text('SELECT pg_advisory_xact_lock(:key)'), {'key': _SCHEMA_CREATE_LOCK_KEY})
         metadata.create_all(connection)
+        migrate_bulk_label_task_status(connection)
 
 
 def init_from_config(database: str) -> None:
@@ -67,6 +70,8 @@ def init_from_config(database: str) -> None:
         old_engine = Session.kw.get('bind')
         if old_engine:
             if old_engine.url == make_url(connstr):
+                # A plugin can register its models after the engine has been bound.
+                create_schema(old_engine)
                 return
             old_engine.dispose()
         new_engine = sqlalchemy.create_engine(connstr, pool_pre_ping=True, pool_size=30)

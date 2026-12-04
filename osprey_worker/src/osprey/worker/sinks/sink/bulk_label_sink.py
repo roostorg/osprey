@@ -1,12 +1,12 @@
 import time
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import sentry_sdk
 from osprey.engine.language_types.entities import EntityT
 from osprey.engine.language_types.labels import LabelStatus
-from osprey.worker.lib.bulk_label import TaskStatus
+from osprey.worker.lib.bulk_label import BULK_LABEL_DEFAULT_LIMIT, TaskStatus
 from osprey.worker.lib.discovery.exceptions import ServiceUnavailable
 from osprey.worker.lib.instruments import metrics
 from osprey.worker.lib.osprey_engine import OspreyEngine
@@ -40,7 +40,6 @@ DEFAULT_BULK_LABEL_COLLECTING_HEARTBEAT = 360  # 6min, 1min over Druid timeout
 # split up into smaller queries.
 NO_LIMIT_BULK_LABEL_DRUID_QUERY_TIMEOUT = 180 * 1000  # 3min
 NO_LIMIT_BULK_LABEL_COLLECTING_HEARTBEAT = 240  # 4 min, 1min over Druid timeout
-BULK_LABEL_DEFAULT_LIMIT = 100_000
 # A threshold is required for topN queries, Druid theoretically allows the max value for a 32-bit integer as the
 # upper limit, but in practice higher upper thresholds can cause unexpected failures
 BULK_LABEL_NO_LIMIT_SIZE = 20_000_000
@@ -142,8 +141,8 @@ class BulkLabelSink(BaseSink):
         time_delta = query_end - query_start
 
         def convert_dict_to_top_n_query(query: Any) -> TopNDruidQuery:
-            query['start'] = datetime.fromtimestamp(query['start'])
-            query['end'] = datetime.fromtimestamp(query['end'])
+            query['start'] = datetime.fromtimestamp(query['start'], tz=timezone.utc)
+            query['end'] = datetime.fromtimestamp(query['end'], tz=timezone.utc)
             return TopNDruidQuery(**query)
 
         if task.no_limit and time_delta > NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX:

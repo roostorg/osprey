@@ -1,16 +1,24 @@
 import csv
 import logging
 import tempfile
+from datetime import timezone
 from http.client import NOT_FOUND
 from typing import Any
 
 from flask import Blueprint, Response, abort, jsonify
+from osprey.engine.stdlib.configs.labels_config import LabelsConfig
+from osprey.worker.lib.bulk_label import BULK_LABEL_DEFAULT_LIMIT
+from osprey.worker.lib.osprey_shared.labels import LabelStatus
+from osprey.worker.lib.singletons import ENGINE, LABELS_PROVIDER
+from osprey.worker.lib.storage.bulk_label_task import BulkLabelTask
 from osprey.worker.lib.storage.stored_execution_result import (
     bootstrap_execution_result_storage_service,
 )
 from osprey.worker.ui_api.osprey.lib.abilities import (
     CanBulkLabel,
     CanBulkLabelWithNoLimit,
+    CanMutateEntities,
+    CanMutateLabels,
     CanViewActionData,
     CanViewEventsByAction,
     CanViewEventsByEntity,
@@ -68,37 +76,70 @@ def groupby_count(request_model: GroupByApproximateCountDruidQuery) -> Any:
 @marshal_with(BulkLabelTopNRequest)
 @require_ability(CanBulkLabel)
 def topn_bulk_label(bulk_label_request: BulkLabelTopNRequest) -> Any:
-    if bulk_label_request.no_limit and not get_current_user().has_ability(CanBulkLabelWithNoLimit):
-        return abort(
-            401, f"User `{get_current_user().email}` doesn't have ability `{CanBulkLabelWithNoLimit.class_name}`"
-        )
+    user = get_current_user()
+    if bulk_label_request.no_limit and not user.has_ability(CanBulkLabelWithNoLimit):
+        return abort(401, f"User `{user.email}` doesn't have ability `{CanBulkLabelWithNoLimit.class_name}`")
 
-    # TODO(ayubun): Support plug-and-play label service
-    return abort(501, 'Not Implemented')
+    # The sink reruns the query and applies mutations outside the user's request context.
+    for ability in (
+        user.get_ability(CanViewEventsByAction),
+        user.get_ability(CanViewEventsByEntity),
+        user.get_ability(CanMutateEntities),
+    ):
+        if ability is None or not ability.allow_all:
+            return abort(401, 'Query bulk labels require unrestricted event access and entity mutation permissions')
 
-    # query = {
-    #     'start': datetime.timestamp(bulk_label_request.start),
-    #     'end': datetime.timestamp(bulk_label_request.end),
-    #     'query_filter': bulk_label_request.query_filter,
-    # }
+    label_ability = user.get_ability(CanMutateLabels)
+    if label_ability is None or not label_ability.item_is_allowed(bulk_label_request.label_name):
+        return abort(401, 'You do not have permission to modify this label')
 
-    # if bulk_label_request.entity:
-    #     query['entity'] = bulk_label_request.entity.dict()
+    label_status = LabelStatus.__members__.get(bulk_label_request.label_status)
+    if label_status is None:
+        return abort(400, 'Invalid label status')
+    if not bulk_label_request.label_reason.strip():
+        return abort(400, 'A label reason is required')
+    start = bulk_label_request.start
+    end = bulk_label_request.end
+    start_timestamp = start.replace(tzinfo=start.tzinfo or timezone.utc).timestamp()
+    end_timestamp = end.replace(tzinfo=end.tzinfo or timezone.utc).timestamp()
+    if start_timestamp >= end_timestamp:
+        return abort(400, 'Start date must be before end date')
+    if bulk_label_request.expected_entities < 1:
+        return abort(400, 'Expected entity count must be positive')
+    if not bulk_label_request.no_limit and bulk_label_request.expected_entities > BULK_LABEL_DEFAULT_LIMIT:
+        return abort(400, f'Expected entity count exceeds the {BULK_LABEL_DEFAULT_LIMIT:,} entity limit')
 
-    # task = BulkLabelTask.enqueue(
-    #     initiated_by=get_current_user_email(),
-    #     query=query,
-    #     dimension=bulk_label_request.dimension,
-    #     excluded_entities=bulk_label_request.excluded_entities,
-    #     expected_total_entities_to_label=bulk_label_request.expected_entities,
-    #     no_limit=bulk_label_request.no_limit,
-    #     label_name=bulk_label_request.label_name,
-    #     label_status=LabelStatus.Value(bulk_label_request.label_status),
-    #     label_reason=bulk_label_request.label_reason,
-    #     label_expiry=bulk_label_request.label_expiry,
-    # )
+    engine = ENGINE.instance()
+    entity_type = engine.get_feature_name_to_entity_type_mapping().get(bulk_label_request.dimension)
+    if entity_type is None:
+        return abort(400, 'Bulk labels require an entity dimension')
+    label = engine.get_config_subkey(LabelsConfig).labels.get(bulk_label_request.label_name)
+    if label is None or entity_type not in label.valid_for:
+        return abort(400, 'The label is not configured for this entity type')
+    if LABELS_PROVIDER.instance() is None:
+        return abort(503, 'Bulk labeling requires a configured labels provider')
 
-    # return jsonify({'task_id': task.id})
+    query = {
+        'start': start_timestamp,
+        'end': end_timestamp,
+        'query_filter': bulk_label_request.query_filter,
+    }
+    if bulk_label_request.entity:
+        query['entity'] = bulk_label_request.entity.dict()
+
+    task = BulkLabelTask.enqueue(
+        initiated_by=user.email,
+        query=query,
+        dimension=bulk_label_request.dimension,
+        excluded_entities=bulk_label_request.excluded_entities,
+        expected_total_entities_to_label=bulk_label_request.expected_entities,
+        no_limit=bulk_label_request.no_limit,
+        label_name=bulk_label_request.label_name,
+        label_status=label_status,
+        label_reason=bulk_label_request.label_reason,
+        label_expiry=bulk_label_request.label_expiry,
+    )
+    return jsonify({'task_id': task.id})
 
 
 @blueprint.route('/events/timeseries', methods=['POST'])

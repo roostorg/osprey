@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, call
 
 import pytest
@@ -242,8 +242,8 @@ def test_bulk_label_no_limit() -> None:
     assert isinstance(query, dict)
 
     expected_topN_query = TopNDruidQuery(
-        start=datetime.fromtimestamp(query['start']),
-        end=datetime.fromtimestamp(query['end']),
+        start=datetime.fromtimestamp(query['start'], tz=timezone.utc),
+        end=datetime.fromtimestamp(query['end'], tz=timezone.utc),
         query_filter=query['query_filter'],
         dimension=sink_and_mocks.task.dimension,
         limit=BULK_LABEL_NO_LIMIT_SIZE,
@@ -276,8 +276,8 @@ def test_bulk_label_no_limit_multiple_queries() -> None:
     assert isinstance(query, dict)
 
     expected_topN_query_one = TopNDruidQuery(
-        start=datetime.fromtimestamp(query['start']),
-        end=datetime.fromtimestamp(query['start'] + NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX),
+        start=datetime.fromtimestamp(query['start'], tz=timezone.utc),
+        end=datetime.fromtimestamp(query['start'] + NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX, tz=timezone.utc),
         query_filter=query['query_filter'],
         dimension=sink_and_mocks.task.dimension,
         limit=BULK_LABEL_NO_LIMIT_SIZE,
@@ -285,8 +285,8 @@ def test_bulk_label_no_limit_multiple_queries() -> None:
     )
 
     expected_topN_query_two = TopNDruidQuery(
-        start=datetime.fromtimestamp(query['start'] + NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX),
-        end=datetime.fromtimestamp(query['end']),
+        start=datetime.fromtimestamp(query['start'] + NO_LIMIT_TOP_N_QUERY_TIME_DELTA_MAX, tz=timezone.utc),
+        end=datetime.fromtimestamp(query['end'], tz=timezone.utc),
         query_filter=query['query_filter'],
         dimension=sink_and_mocks.task.dimension,
         limit=BULK_LABEL_NO_LIMIT_SIZE,

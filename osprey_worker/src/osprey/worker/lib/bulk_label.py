@@ -1,6 +1,8 @@
 from collections.abc import Collection
 from enum import Enum
 
+BULK_LABEL_DEFAULT_LIMIT = 100_000
+
 
 class TaskStatus(Enum):
     QUEUED = 'QUEUED'
