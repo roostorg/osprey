@@ -1,0 +1,82 @@
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from osprey.engine.ast_validator.validators.validate_call_kwargs import ValidateCallKwargs
+from osprey.engine.conftest import ExecuteFunction
+from osprey.engine.udf.registry import UDFRegistry
+from udfs.package_lures import (
+    ExtractPackageInstalls,
+    HasTyposquatPackage,
+    extract_package_installs,
+    typosquat_target,
+)
+
+pytestmark: list[Callable[[Any], Any]] = [
+    pytest.mark.use_validators([ValidateCallKwargs]),
+    pytest.mark.use_udf_registry(UDFRegistry.with_udfs(ExtractPackageInstalls, HasTyposquatPackage)),
+]
+
+
+@pytest.mark.parametrize(
+    'text,expected',
+    [
+        ('fix: just run pip install reqeusts', ['pypi:reqeusts']),
+        ('python3 -m pip install -U Python_DateUtils==2.9 colourama[win]', ['pypi:python-dateutils', 'pypi:colourama']),
+        ('`pip3 install --user numpys` then restart', ['pypi:numpys']),
+        ('uv add httpx && npm i -g expresss', ['pypi:httpx', 'npm:expresss']),
+        ('yarn add @evil/pkg@latest lodash@4.17.21', ['npm:@evil/pkg', 'npm:lodash']),
+        ('pnpm add react; rm -rf /', ['npm:react']),
+        (
+            'grab it from https://pypi.org/project/Discord.py-Self/ or https://www.npmjs.com/package/disc0rd.js',
+            ['pypi:discord-py-self', 'npm:disc0rd.js'],
+        ),
+        ('pip install ./local_pkg https://example.com/x.whl', []),
+        ('pip install requests\npip install requests', ['pypi:requests']),
+        ('no commands here, pip is a word', []),
+    ],
+)
+def test_extract_package_installs(text: str, expected: list[str]) -> None:
+    assert extract_package_installs(text) == expected
+
+
+@pytest.mark.parametrize(
+    'package,target',
+    [
+        ('pypi:reqeusts', 'requests'),  # known typosquat (adjacent swap)
+        ('pypi:colourama', 'colorama'),  # known typosquat (insertion)
+        ('pypi:requestss', 'requests'),  # one insertion
+        ('pypi:pandsa', 'pandas'),  # adjacent swap
+        ('pypi:fastapl', 'fastapi'),  # substitution
+        ('npm:expresss', 'express'),
+        ('npm:axois', 'axios'),
+        ('pypi:requests', None),  # the real package
+        ('npm:react', None),
+        ('pypi:torch', None),  # popular itself
+        ('npm:vuex', None),  # under 5 chars: too close to too many real names
+        ('pypi:my-internal-tool', None),
+        ('npm:pandsa', None),  # pandas is popular on PyPI, not npm: ecosystems are separate
+    ],
+)
+def test_typosquat_target(package: str, target: str | None) -> None:
+    assert typosquat_target(package) == target
+
+
+@pytest.mark.parametrize(
+    'text,expected',
+    [
+        ('run `pip install reqeusts` to fix it', True),
+        ('npm i expresss', True),
+        ('pip install requests', False),
+        ('hello world', False),
+    ],
+)
+def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> None:
+    data = execute(
+        f"""
+        Packages = ExtractPackageInstalls(text="{text}")
+        Flagged = HasTyposquatPackage(packages=Packages)
+        """
+    )
+    assert data['Flagged'] is expected
+    assert data['Packages'] == extract_package_installs(text)
