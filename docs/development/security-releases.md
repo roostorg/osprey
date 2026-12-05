@@ -62,10 +62,10 @@ For each dependency update, read the release notes or advisories of every packag
 
 ```bash
 uv tree --invert --package <package>
-(cd osprey_coordinator && cargo tree -e normal --invert <crate>)
+(cd osprey_coordinator && cargo tree -e normal --target x86_64-unknown-linux-gnu --invert <crate>)
 ```
 
-A Python package counts as tier 1 only through `osprey_rpc`, whose sdist is attached to each release; packages used only by the worker, UI API or examples reach adopters through their own builds from the tag, and packages reached only through dev dependencies are tier 4. The coordinator's Rust dependencies are locked in `osprey_coordinator/Cargo.lock`, which the image builds from, so every crate in its normal dependency tree is tier 1; crates reached only through build or dev dependencies are tier 4. Where `Cargo.lock` holds a crate at more than one version, cargo asks you to name one: use `<crate>@<version>` here and in the steps below.
+A Python package counts as tier 1 only through `osprey_rpc`, whose sdist is attached to each release; packages used only by the worker, UI API or examples reach adopters through their own builds from the tag, and packages reached only through dev dependencies are tier 4. The coordinator's Rust dependencies are locked in `osprey_coordinator/Cargo.lock`, which the image builds from, so every crate in its normal dependency tree is tier 1; crates reached only through build or dev dependencies are tier 4. `--target` matches the image's `linux/amd64` platform. Where `Cargo.lock` holds a crate at more than one version, `cargo tree` asks you to name one: pass `<crate>@<version>`.
 
 Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the last release and check that each was triaged:
 
@@ -243,7 +243,7 @@ List every upstream advisory fixed by a dependency update that has no Osprey adv
 - [ ] The **Release osprey-rpc** run for the tag succeeded, and the release has the `osprey_rpc-*.tar.gz` and `.zip` assets: `gh release view x.y.z --json assets --jq '.assets[].name'`. This workflow failed on every release up to and including 1.2.1 and was fixed in [#545](https://github.com/roostorg/osprey/pull/545). It has no manual trigger; if it fails, build the sdist with `uv build --sdist --out-dir dist` in `osprey_rpc/` and attach it with `gh release upload x.y.z ...`.
 - [ ] The **Build and Publish Osprey Coordinator Docker Image** run for the tag succeeded, and the image exists, e.g. `docker buildx imagetools inspect ghcr.io/roostorg/osprey/osprey-coordinator:x.y.z`. If it failed, re-run it, or run the workflow manually from the tag.
 - [ ] The **Update docs with mdbook** run for the tag succeeded, and the release's docs are on the [docs site](https://roostorg.github.io/osprey/).
-- [ ] The fix is in the release at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a Python or Rust dependency, read its locked version at each tag; for a code fix, search the tag for a string the fix removed (no matches at `x.y.z`):
+- [ ] The fix is in the release at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a Python or Rust dependency, read its locked version at each tag (a crate locked at more than one version shows each copy: read the one that was fixed); for a code fix, search the tag for a string the fix removed (no matches at `x.y.z`):
 
   ```bash
   git show x.y.z:uv.lock | grep -A1 '^name = "<package>"$'
