@@ -62,10 +62,10 @@ For each dependency update, read the release notes or advisories of every packag
 
 ```bash
 uv tree --invert --package <package>
-(cd osprey_coordinator && cargo tree --invert <crate>)
+(cd osprey_coordinator && cargo tree -e normal --invert <crate>)
 ```
 
-A Python package counts as tier 1 only through `osprey_rpc`, whose sdist is attached to each release; packages used only by the worker, UI API or examples reach adopters through their own builds from the tag, and packages reached only through dev dependencies are tier 4. The coordinator's Rust dependencies are locked in `osprey_coordinator/Cargo.lock`, which the image builds from, so every crate in its normal dependency tree is tier 1.
+A Python package counts as tier 1 only through `osprey_rpc`, whose sdist is attached to each release; packages used only by the worker, UI API or examples reach adopters through their own builds from the tag, and packages reached only through dev dependencies are tier 4. The coordinator's Rust dependencies are locked in `osprey_coordinator/Cargo.lock`, which the image builds from, so every crate in its normal dependency tree is tier 1; crates reached only through build or dev dependencies are tier 4. Where `Cargo.lock` holds a crate at more than one version, cargo asks you to name one: use `<crate>@<version>` here and in the steps below.
 
 Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the last release and check that each was triaged:
 
@@ -131,7 +131,7 @@ If `main` has unreleased changes, choose one of the options below. **Pending dec
 - The `Code Quality Checks` and `Integration Tests` workflows only run on PRs against `main` (until [#578](https://github.com/roostorg/osprey/pull/578) is on the branch), so they don't run on PRs against `release/x.y`: run the [CI checks](https://github.com/roostorg/osprey/blob/main/AGENTS.md#ci) locally and keep the results in the release log, to share with the reviewer on request.
 - A release runs the workflow files at its tag, and PR checks run the workflow files on the PR's base branch, so fixes to `.github/workflows/` on `main` must also be cherry-picked to `release/x.y` before they apply to it, e.g. [#545](https://github.com/roostorg/osprey/pull/545) for `release-osprey-rpc.yml` on `release/1.2`.
 - A `release/x.y` branch cut before [#551](https://github.com/roostorg/osprey/pull/551) merged has no `.github/workflows/e2e.yml` (or `e2e-smoke.sh`), so the smoke test won't run on it until they are cherry-picked.
-- `release/1.2`, cut from `1.2.0`, also predates the committed `osprey_coordinator/Cargo.lock` ([#552](https://github.com/roostorg/osprey/pull/552)), `osprey_coordinator/rust-toolchain.toml` ([#614](https://github.com/roostorg/osprey/pull/614)) and the check that blocks merging marked PRs ([#601](https://github.com/roostorg/osprey/pull/601)). On a branch without `Cargo.lock`, the coordinator's Rust dependencies are resolved when the image is built, so skip the Cargo steps below and check them with the image scan or SBOM where available.
+- `release/1.2`, cut from `1.2.0`, also predates the committed `osprey_coordinator/Cargo.lock` ([#552](https://github.com/roostorg/osprey/pull/552)), `osprey_coordinator/rust-toolchain.toml` ([#614](https://github.com/roostorg/osprey/pull/614)) and the check that blocks merging marked PRs ([#601](https://github.com/roostorg/osprey/pull/601)). On a branch without `Cargo.lock`, the coordinator's Rust dependencies are resolved when the image is built, so skip this runbook's `Cargo.lock` steps and check them with the image scan or SBOM where available.
 
 ### Cherry-picking deterministically
 
@@ -142,7 +142,7 @@ Dependency updates usually conflict in `uv.lock` (or `osprey_ui/pnpm-lock.yaml` 
 3. Run `uv lock --check` to confirm the lockfile is up to date, and `uv sync --locked --dev`.
 4. Check that only the intended packages changed versions, and that none is newer than `main`'s, e.g. `git diff origin/release/x.y -- uv.lock` and `git diff origin/main -- uv.lock`.
 
-For `osprey_ui/pnpm-lock.yaml`, the same steps use `pnpm install` to update the fixed packages, then `pnpm install --frozen-lockfile`, and confirm that `pnpm install` leaves the lockfile unchanged (`git diff --exit-code pnpm-lock.yaml`). For `osprey_coordinator/Cargo.lock`, they use `cargo update -p <crate> --precise <main's version>`, then `cargo metadata --locked --format-version 1 > /dev/null` to confirm the lockfile is up to date; avoid a bare `cargo update`, which bumps everything.
+For `osprey_ui/pnpm-lock.yaml`, the same steps use `pnpm install` to update the fixed packages, then `pnpm install --frozen-lockfile`, and confirm that `pnpm install` leaves the lockfile unchanged (`git diff --exit-code pnpm-lock.yaml`). For `osprey_coordinator/Cargo.lock`, they use `cargo update -p <crate>@<branch's version> --precise <main's version>`, then `cargo metadata --locked --format-version 1 > /dev/null` to confirm the lockfile is up to date; avoid a bare `cargo update`, which bumps everything.
 
 <!-- TODO(roostorg/coop#1520 item 5): reference an Osprey equivalent of Coop's lockfile check script once it lands. -->
 
