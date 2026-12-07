@@ -3,24 +3,26 @@ from typing import Any
 
 from flask import Blueprint, Response, abort, jsonify, request
 from osprey.engine.ast_validator.validation_context import ValidationFailed
-from osprey.worker.lib.storage.queries import Query, SortOrder
+from osprey.worker.lib.storage.queries import Query
 
 from ..lib.auth import get_current_user_email
 from ..lib.druid import parse_query_filter
+from ..lib.marshal import marshal_with
+from ..validators.queries import CreateQueryRequest, ValidateQueryRequest
 
 blueprint = Blueprint('queries', __name__)
 
 
 @blueprint.route('/queries/query', methods=['POST'])
-def create_query_record() -> Any:
-    request_data = request.get_json()
-
+@marshal_with(CreateQueryRequest)
+def create_query_record(request_model: CreateQueryRequest) -> Any:
     query = Query()
     query.executed_by = get_current_user_email()
-    query.query_filter = request_data['query_filter']
-    query.date_range = request_data['date_range']
-    query.top_n = request_data['top_n']
-    query.sort_order = request_data.get('sort_order', SortOrder.DESCENDING)
+    query.query_filter = request_model.query_filter
+    # DateTimeRangeType is unstubbed, so mypy sees the column as Column[Any].
+    query.date_range = request_model.date_range  # type: ignore[assignment]
+    query.top_n = request_model.top_n
+    query.sort_order = request_model.sort_order
 
     query.insert(commit=True)
     return jsonify(query.serialize())
@@ -40,8 +42,9 @@ def get_queries() -> Any:
 
 
 @blueprint.route('/queries/validate', methods=['POST'])
-def validate_query() -> Any:
-    query_filter: str = request.get_json()['query_filter']
+@marshal_with(ValidateQueryRequest)
+def validate_query(request_model: ValidateQueryRequest) -> Any:
+    query_filter = request_model.query_filter
 
     try:
         parse_query_filter(query_filter)
