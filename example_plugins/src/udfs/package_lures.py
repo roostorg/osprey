@@ -16,10 +16,11 @@ from osprey.engine.executor.execution_context import ExecutionContext
 from osprey.engine.udf.arguments import ArgumentsBase
 from osprey.engine.udf.base import UDFBase
 
-# Install commands. The package list runs until the end of the line, a shell operator,
-# a comment, or a comma followed by a space (prose, not a version range like pkg>=1,<2).
-# Redirections are handled per token, since < and > also appear in quoted version ranges.
-_ARGS = r'((?:[^\n;&|`#,]|,(?!\s))+)'
+# Install commands. The regex takes the rest of the line; _command_args then cuts it at the
+# first unquoted shell operator, comment or prose comma (see there). Redirections are handled
+# per token, since < and > also appear in quoted version ranges.
+_ARGS = r'([^\n]+)'
+_SHELL_OPERATORS = ';&|`'
 _REDIRECTION = re.compile(r'^[0-9&]*[<>]')
 _INSTALL_COMMANDS = [
     ('pypi', re.compile(r'\b(?:python3?\s+-m\s+)?pip3?\s+install\s+' + _ARGS, re.IGNORECASE)),
@@ -79,8 +80,36 @@ def normalize(ecosystem: str, name: str) -> str:
 
 
 def _clean(ecosystem: str, name: str) -> str:
-    """Drop trailing sentence punctuation: `npm i express.` installs express, not `express.`."""
-    return name.rstrip('._~-') if ecosystem == 'npm' else name
+    """Drop a trailing sentence period: `npm i express.` installs express, not `express.`.
+
+    Hyphens, underscores and tildes stay: they can end a real (or lookalike) npm name.
+    """
+    return name.rstrip('.') if ecosystem == 'npm' else name
+
+
+def _command_args(rest: str) -> str:
+    """Cut an install command's arguments where the command ends, honouring shell quoting.
+
+    Outside quotes, the arguments end at a shell operator, at a `#` that starts a word (a
+    comment; `#` inside a word, like a URL fragment, stays), or at a comma followed by
+    whitespace (prose: "pip install foo, then ..."). Inside quotes none of these apply, so
+    "requests>=2, <3" stays one argument.
+    """
+    quote = ''
+    for i, ch in enumerate(rest):
+        if quote:
+            if ch == quote:
+                quote = ''
+            continue
+        if ch in '\'"':
+            quote = ch
+        elif ch in _SHELL_OPERATORS:
+            return rest[:i]
+        elif ch == '#' and (i == 0 or rest[i - 1].isspace()):
+            return rest[:i]
+        elif ch == ',' and (i + 1 == len(rest) or rest[i + 1].isspace()):
+            return rest[:i]
+    return rest
 
 
 def _tokens(args: str) -> list[str]:
@@ -125,7 +154,7 @@ def extract_package_installs(text: str) -> list[str]:
     found: list[tuple[int, str]] = []
     for ecosystem, pattern in _INSTALL_COMMANDS:
         for match in pattern.finditer(text):
-            names = _names_from_args(ecosystem, match.group(1))
+            names = _names_from_args(ecosystem, _command_args(match.group(1)))
             found += [(match.start(), f'{ecosystem}:{normalize(ecosystem, n)}') for n in names]
     for ecosystem, pattern in _REGISTRY_LINKS:
         for match in pattern.finditer(text):

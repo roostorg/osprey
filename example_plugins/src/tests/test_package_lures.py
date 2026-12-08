@@ -56,6 +56,7 @@ def test_extract_package_installs(text: str, expected: list[str]) -> None:
         ('npm:vuex', None),  # under 5 chars: too close to too many real names
         ('pypi:my-internal-tool', None),
         ('npm:pandsa', None),  # pandas is popular on PyPI, not npm: ecosystems are separate
+        ('npm:express-', 'express'),  # trailing hyphen: one insertion
     ],
 )
 def test_typosquat_target(package: str, target: str | None) -> None:
@@ -112,6 +113,12 @@ def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> Non
             ],
         ),
         ('https://pypi.org/project/colourama and pip install reqeusts', ['pypi:colourama', 'pypi:reqeusts']),
+        # Second review round
+        ('pip install "requests>=2, <3" reqeusts', ['pypi:requests', 'pypi:reqeusts']),  # comma-space in quotes
+        ('pip install --index-url https://example.com/simple#fragment reqeusts', ['pypi:reqeusts']),  # URL '#'
+        ('pip install requests #reqeusts', ['pypi:requests']),  # '#' starting a word is still a comment
+        ('npm i express-', ['npm:express-']),  # trailing hyphen is part of the name
+        ('npm i lodash_', ['npm:lodash_']),
     ],
 )
 def test_extract_package_installs_edge_cases(text: str, expected: list[str]) -> None:
