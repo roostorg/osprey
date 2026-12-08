@@ -80,3 +80,44 @@ def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> Non
     )
     assert data['Flagged'] is expected
     assert data['Packages'] == extract_package_installs(text)
+
+
+@pytest.mark.parametrize(
+    'text,expected',
+    [
+        # Review follow-ups
+        ('pip install "reqeusts"', ['pypi:reqeusts']),  # quoted names
+        ("npm i 'expresss'", ['npm:expresss']),
+        ('pip install -r requirements.txt -c constraints.txt flask', ['pypi:flask']),  # file-valued options
+        ('pip install -i https://example.com/simple reqeusts', ['pypi:reqeusts']),
+        ('pip install requests # avoid reqeusts', ['pypi:requests']),  # shell comment
+        ('pip install requests > log.txt', ['pypi:requests']),  # redirection
+        ('pip install requests 2>&1 >/dev/null', ['pypi:requests']),
+        ('pip install "requests>=2,<3" reqeusts', ['pypi:requests', 'pypi:reqeusts']),  # quoted version range
+        ('npm i express.', ['npm:express']),  # sentence punctuation
+        ('see https://www.npmjs.com/package/expresss.', ['npm:expresss']),
+        ('https://evilpypi.org/project/reqeusts', []),  # host boundary
+        ('https://notnpmjs.com/package/expresss', []),
+        ('pypi.org/project/colourama', ['pypi:colourama']),  # bare host still counts
+        # Textual order across commands and links
+        (
+            'npm i expresss, then https://pypi.org/project/reqeusts, then pip install numpys',
+            [
+                'npm:expresss',
+                'pypi:reqeusts',
+                'pypi:numpys',
+            ],
+        ),
+        ('https://pypi.org/project/colourama and pip install reqeusts', ['pypi:colourama', 'pypi:reqeusts']),
+    ],
+)
+def test_extract_package_installs_edge_cases(text: str, expected: list[str]) -> None:
+    assert extract_package_installs(text) == expected
+
+
+@pytest.mark.parametrize(
+    'package',
+    ['pypi:psycopg', 'pypi:scapy', 'pypi:djongo', 'npm:color', 'npm:preact', 'npm:tslint', 'npm:dotenvx'],
+)
+def test_legitimate_neighbours_are_not_flagged(package: str) -> None:
+    assert typosquat_target(package) is None

@@ -10,25 +10,63 @@ typosquats and against popular package names they are one edit away from.
 """
 
 import re
+import shlex
 
 from osprey.engine.executor.execution_context import ExecutionContext
 from osprey.engine.udf.arguments import ArgumentsBase
 from osprey.engine.udf.base import UDFBase
 
-# Install commands. The package list runs until the end of the line or a shell operator.
+# Install commands. The package list runs until the end of the line, a shell operator,
+# a comment, or a comma followed by a space (prose, not a version range like pkg>=1,<2).
+# Redirections are handled per token, since < and > also appear in quoted version ranges.
+_ARGS = r'((?:[^\n;&|`#,]|,(?!\s))+)'
+_REDIRECTION = re.compile(r'^[0-9&]*[<>]')
 _INSTALL_COMMANDS = [
-    ('pypi', re.compile(r'\b(?:python3?\s+-m\s+)?pip3?\s+install\s+([^\n;&|`]+)', re.IGNORECASE)),
-    ('pypi', re.compile(r'\b(?:uv\s+pip\s+install|uv\s+add|poetry\s+add)\s+([^\n;&|`]+)', re.IGNORECASE)),
+    ('pypi', re.compile(r'\b(?:python3?\s+-m\s+)?pip3?\s+install\s+' + _ARGS, re.IGNORECASE)),
+    ('pypi', re.compile(r'\b(?:uv\s+pip\s+install|uv\s+add|poetry\s+add)\s+' + _ARGS, re.IGNORECASE)),
     (
         'npm',
-        re.compile(r'\b(?:npm\s+(?:install|i|add)|yarn\s+add|pnpm\s+(?:add|install|i))\s+([^\n;&|`]+)', re.IGNORECASE),
+        re.compile(r'\b(?:npm\s+(?:install|i|add)|yarn\s+add|pnpm\s+(?:add|install|i))\s+' + _ARGS, re.IGNORECASE),
     ),
 ]
-# Registry links.
+# Registry links. The host must start the URL (or follow a scheme), so evilpypi.org doesn't match.
 _REGISTRY_LINKS = [
-    ('pypi', re.compile(r'pypi\.org/project/([A-Za-z0-9._-]+)', re.IGNORECASE)),
-    ('npm', re.compile(r'npmjs\.com/package/((?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+)', re.IGNORECASE)),
+    (
+        'pypi',
+        re.compile(r'(?<![\w.-])(?:https?://)?(?:www\.)?pypi\.org/project/([A-Za-z0-9._-]+)', re.IGNORECASE),
+    ),
+    (
+        'npm',
+        re.compile(
+            r'(?<![\w.-])(?:https?://)?(?:www\.)?npmjs\.com/package/((?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+)', re.IGNORECASE
+        ),
+    ),
 ]
+# Options whose next argument is a file, URL or path rather than a package name.
+_OPTIONS_WITH_VALUE = {
+    '-r',
+    '--requirement',
+    '-c',
+    '--constraint',
+    '-e',
+    '--editable',
+    '-i',
+    '--index-url',
+    '--extra-index-url',
+    '-f',
+    '--find-links',
+    '-t',
+    '--target',
+    '--prefix',
+    '--root',
+    '--registry',
+    '-C',
+    '--cwd',
+    '--group',
+    '-G',
+}
+# Characters that end a sentence or wrap a name in prose, not part of a package name.
+_WRAPPING = '\'"()[]{}<>,;:!?'
 _PYPI_NAME = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?')
 _NPM_NAME = re.compile(r'^(?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+', re.IGNORECASE)
 
@@ -40,10 +78,32 @@ def normalize(ecosystem: str, name: str) -> str:
     return name.lower()
 
 
+def _clean(ecosystem: str, name: str) -> str:
+    """Drop trailing sentence punctuation: `npm i express.` installs express, not `express.`."""
+    return name.rstrip('._~-') if ecosystem == 'npm' else name
+
+
+def _tokens(args: str) -> list[str]:
+    try:
+        return shlex.split(args)  # handles quoted names: pip install "reqeusts"
+    except ValueError:  # unbalanced quote in free text
+        return args.split()
+
+
 def _names_from_args(ecosystem: str, args: str) -> list[str]:
     names = []
-    for token in args.split():
-        if token.startswith('-'):  # flags like -U, --upgrade, -g, --save-dev
+    skip_next = False
+    for token in _tokens(args):
+        if _REDIRECTION.match(token):  # > log.txt, 2>&1, <input: the rest isn't packages
+            break
+        token = token.strip(_WRAPPING)
+        if skip_next:
+            skip_next = False
+            continue
+        if token in _OPTIONS_WITH_VALUE:  # -r requirements.txt, -i https://...
+            skip_next = True
+            continue
+        if not token or token.startswith('-'):  # flags like -U, --upgrade, -g, --save-dev, -rreqs.txt
             continue
         if '://' in token or token.startswith(('.', '/', '~')):  # URLs and local paths
             continue
@@ -53,20 +113,25 @@ def _names_from_args(ecosystem: str, args: str) -> list[str]:
             # Drop a version or tag: pkg@1.2.3, @scope/pkg@latest (the scope's own @ stays).
             scope, at, rest = token.partition('/') if token.startswith('@') else ('', '', token)
             match = _NPM_NAME.match(scope + at + rest.split('@', 1)[0])
-        if match:
-            names.append(match.group(0))
+        if match and _clean(ecosystem, match.group(0)):
+            names.append(_clean(ecosystem, match.group(0)))
     return names
 
 
 def extract_package_installs(text: str) -> list[str]:
     """Packages a message tells people to install, as `<ecosystem>:<normalized name>`, in order, deduplicated."""
-    found: list[str] = []
+    found: list[tuple[int, str]] = []
     for ecosystem, pattern in _INSTALL_COMMANDS:
         for match in pattern.finditer(text):
-            found += [f'{ecosystem}:{normalize(ecosystem, n)}' for n in _names_from_args(ecosystem, match.group(1))]
+            names = _names_from_args(ecosystem, match.group(1))
+            found += [(match.start(), f'{ecosystem}:{normalize(ecosystem, n)}') for n in names]
     for ecosystem, pattern in _REGISTRY_LINKS:
-        found += [f'{ecosystem}:{normalize(ecosystem, m.group(1))}' for m in pattern.finditer(text)]
-    return list(dict.fromkeys(found))
+        for match in pattern.finditer(text):
+            name = _clean(ecosystem, match.group(1)).rstrip('.')
+            if name:
+                found.append((match.start(), f'{ecosystem}:{normalize(ecosystem, name)}'))
+    found.sort(key=lambda item: item[0])  # stable: names from one command keep their order
+    return list(dict.fromkeys(package for _, package in found))
 
 
 # Known typosquats, from Soteria's (github.com/manu-j3400/Soteria) dependency rules.
@@ -156,6 +221,23 @@ POPULAR = {
 }
 
 
+# Real packages that happen to be one edit from a popular name. Deployments that swap in a
+# larger popular list should extend this too.
+LEGITIMATE_NEIGHBOURS = {
+    'pypi': {
+        'psycopg',  # psycopg 3, vs psycopg2
+        'scapy',  # vs scipy
+        'djongo',  # vs django
+    },
+    'npm': {
+        'color',  # vs colors
+        'preact',  # vs react
+        'tslint',  # vs eslint
+        'dotenvx',  # vs dotenv
+    },
+}
+
+
 def _one_edit_apart(a: str, b: str) -> bool:
     """True if a and b differ by one insertion, deletion, substitution, or adjacent swap."""
     if a == b or abs(len(a) - len(b)) > 1:
@@ -178,7 +260,7 @@ def typosquat_target(package: str) -> str | None:
     """The popular package `package` (an `<ecosystem>:<name>` string) imitates, if any."""
     ecosystem, _, name = package.partition(':')
     popular = POPULAR.get(ecosystem, set())
-    if name in popular:
+    if name in popular or name in LEGITIMATE_NEIGHBOURS.get(ecosystem, set()):
         return None
     known = KNOWN_TYPOSQUATS.get(ecosystem, {}).get(name)
     if known:

@@ -88,7 +88,11 @@ It uses two UDFs from `example_plugins/src/udfs/package_lures.py`:
 - `ExtractPackageInstalls(text=...)` returns the packages a post tells people to install, from pip/uv/poetry/npm/yarn/pnpm
   commands and pypi.org / npmjs.com links, as `pypi:<name>` or `npm:<name>`.
 - `HasTyposquatPackage(packages=...)` is `true` when one of them is a known typosquat or is one edit away from a popular
-  package in the same ecosystem. The popular-package list in the UDF is short; swap in a larger one for real use.
+  package in the same ecosystem. One edit is an insertion, deletion, substitution or swap of two adjacent characters.
+  Names under 5 characters skip the edit check, since they're one edit from too many real packages. Real packages
+  that happen to be one edit from a popular name (`psycopg`, `scapy`, `preact`, ...) are listed in
+  `LEGITIMATE_NEIGHBOURS`. The popular-package list in the UDF is short; swap in a larger one for real use, and extend
+  `LEGITIMATE_NEIGHBOURS` with it.
 
 Try it with a post like:
 
