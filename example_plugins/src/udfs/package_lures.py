@@ -107,6 +107,8 @@ def _names_from_args(ecosystem: str, args: str) -> list[str]:
             continue
         if '://' in token or token.startswith(('.', '/', '~')):  # URLs and local paths
             continue
+        if '/' in token and not (ecosystem == 'npm' and token.startswith('@')):  # pkg/subdir paths, user/repo
+            continue
         if ecosystem == 'pypi':
             match = _PYPI_NAME.match(token)  # drops version specifiers and extras: pkg==1.0, pkg[extra]
         else:

@@ -90,6 +90,9 @@ def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> Non
         ("npm i 'expresss'", ['npm:expresss']),
         ('pip install -r requirements.txt -c constraints.txt flask', ['pypi:flask']),  # file-valued options
         ('pip install -i https://example.com/simple reqeusts', ['pypi:reqeusts']),
+        ('pip install --target reqeusts requests', ['pypi:requests']),  # --target takes a directory
+        ('pip install reqeusts/local-project', []),  # relative path, not a package
+        ('npm i user/expresss @scope/pkg', ['npm:@scope/pkg']),  # GitHub shorthand vs scoped name
         ('pip install requests # avoid reqeusts', ['pypi:requests']),  # shell comment
         ('pip install requests > log.txt', ['pypi:requests']),  # redirection
         ('pip install requests 2>&1 >/dev/null', ['pypi:requests']),
