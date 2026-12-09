@@ -88,6 +88,8 @@ Coverage (CI uploads these to [Codecov](https://app.codecov.io/gh/roostorg/ospre
 
 ```bash
 mkdir -p /tmp/test-results
+# The test image bakes in pytest-cov and pyproject.toml; rebuild it after either changes
+docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
 ./run-tests.sh --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml --cov-report=term   # worker flag
 uv run pytest osprey_async_worker --cov=osprey_async_worker --cov-report=xml --cov-report=term                # async-worker flag
 ( cd osprey_ui && pnpm run test:coverage )                                                                     # ui flag; lcov in osprey_ui/coverage/
@@ -171,7 +173,7 @@ uv tool run fawltydeps --check-unused --pyenv .venv
   pnpm run format:check
   pnpm run lint
   pnpm run typecheck
-  pnpm run test
+  pnpm run test:coverage
   pnpm run build )
 
 # code-quality.yml → rust-quality (CI `working-directory: osprey_coordinator`)
@@ -184,7 +186,7 @@ uv tool run fawltydeps --check-unused --pyenv .venv
   cargo test --verbose )
 
 # integration-tests.yml
-./run-tests.sh
+./run-tests.sh --junitxml=/tmp/test-results/junit-pytest.xml --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml
 ```
 
 `mdbook.yml`, `publish-coordinator-image.yml`, and `release-osprey-rpc.yml` are release/deploy workflows — do not modify without human approval (see "Human-approval-required actions" below).

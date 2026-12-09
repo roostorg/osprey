@@ -250,8 +250,11 @@ asyncio_mode = "auto"
 # match repo paths in Codecov wherever the tests ran (host, CI runner or container).
 relative_files = true
 # The worker test suite runs under gevent monkey-patching; without `gevent`, coverage
-# misses lines executed inside greenlets.
+# misses lines executed inside greenlets. This file is shared, so the async-worker run
+# (asyncio, no gevent) uses the setting too; it reports the same lines with or without it.
 concurrency = ["gevent", "thread"]
+# Test code that codecov.yml's `**/tests/**` and `**/conftest.py` ignores don't catch.
+omit = ["*/test/*", "*/__test__.py"]
 
 [tool.mypy]
 plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]

@@ -37,18 +37,20 @@ CI reports test coverage for every PR to [Codecov](https://app.codecov.io/gh/roo
 | `async-worker` | `osprey_async_worker` unit tests | Code Quality → python-quality |
 | `ui` | `osprey_ui` rstest tests | Code Quality → ui-quality |
 
-To see coverage locally, run the same commands CI does:
+To see coverage locally, run CI's commands with human-readable reports added:
 
 ```bash
 # worker: the test container writes into /tmp/test-results, which must already exist
 mkdir -p /tmp/test-results
+# The test image bakes in pytest-cov and pyproject.toml; rebuild it after either changes
+docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
 ./run-tests.sh --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml --cov-report=term
 
 # async-worker: run on its own; a single pytest session over both workers fails with conftest conflicts
-uv run pytest osprey_async_worker --cov=osprey_async_worker --cov-report=term --cov-report=html
+uv run pytest osprey_async_worker --cov=osprey_async_worker --cov-report=xml --cov-report=term
 
 # ui: writes an lcov report and an HTML report to osprey_ui/coverage/
-cd osprey_ui && pnpm run test:coverage
+( cd osprey_ui && pnpm run test:coverage )
 ```
 
 Codecov's settings (flags, components, ignored paths) live in `codecov.yml` at the repo root, and coverage.py's in `[tool.coverage.run]` in `pyproject.toml`.
