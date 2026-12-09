@@ -42,7 +42,7 @@ To see coverage locally, run CI's commands with human-readable reports added:
 ```bash
 # worker: the test container writes into /tmp/test-results, which must already exist
 mkdir -p /tmp/test-results
-# The test image bakes in pytest-cov and pyproject.toml; rebuild it after either changes
+# The test image bakes in pyproject.toml and uv.lock; rebuild it after either changes
 docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
 ./run-tests.sh --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml --cov-report=term
 

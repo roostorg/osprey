@@ -88,7 +88,7 @@ Coverage (CI uploads these to [Codecov](https://app.codecov.io/gh/roostorg/ospre
 
 ```bash
 mkdir -p /tmp/test-results
-# The test image bakes in pytest-cov and pyproject.toml; rebuild it after either changes
+# The test image bakes in pyproject.toml and uv.lock; rebuild it after either changes
 docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
 ./run-tests.sh --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml --cov-report=term   # worker flag
 uv run pytest osprey_async_worker --cov=osprey_async_worker --cov-report=xml --cov-report=term                # async-worker flag
@@ -165,6 +165,7 @@ CI runs entirely via GitHub Actions on `pull_request` and `push` to `main`. Each
 uv sync --dev
 uv run pre-commit install --install-hooks
 SKIP=prettier-osprey-ui uv run pre-commit run --show-diff-on-failure --color=always --all-files
+uv run pytest -q osprey_async_worker --cov=osprey_async_worker --cov-report=xml
 uv tool run fawltydeps --check-unused --pyenv .venv
 
 # code-quality.yml → ui-quality (CI `working-directory: osprey_ui`)
@@ -185,7 +186,9 @@ uv tool run fawltydeps --check-unused --pyenv .venv
   cargo build --verbose
   cargo test --verbose )
 
-# integration-tests.yml
+# integration-tests.yml (CI builds fresh images first; locally, rebuild the test image
+# with the `build test_runner` line under Testing before this step)
+mkdir -p /tmp/test-results
 ./run-tests.sh --junitxml=/tmp/test-results/junit-pytest.xml --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml
 ```
 
