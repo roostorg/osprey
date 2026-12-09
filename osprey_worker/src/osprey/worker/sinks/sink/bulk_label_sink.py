@@ -12,7 +12,6 @@ from osprey.worker.lib.instruments import metrics
 from osprey.worker.lib.osprey_engine import OspreyEngine
 from osprey.worker.lib.osprey_shared.labels import EntityLabelMutation
 from osprey.worker.lib.osprey_shared.logging import get_logger
-from osprey.worker.lib.publisher import BasePublisher
 from osprey.worker.lib.singletons import LABELS_PROVIDER
 from osprey.worker.lib.storage.bulk_label_task import BASE_DELAY_SECONDS, MAX_ATTEMPTS, BulkLabelTask
 from osprey.worker.lib.storage.labels import LabelsProvider
