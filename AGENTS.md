@@ -88,7 +88,7 @@ Coverage (CI uploads these to [Codecov](https://app.codecov.io/gh/roostorg/ospre
 
 ```bash
 mkdir -p /tmp/test-results
-# The test image bakes in pyproject.toml and uv.lock; rebuild it after either changes
+# The test image bakes in uv.lock and the pyproject.toml files; rebuild it after any of them change
 docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
 ./run-tests.sh --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml --cov-report=term   # worker flag
 uv run pytest osprey_async_worker --cov=osprey_async_worker --cov-report=xml --cov-report=term                # async-worker flag
