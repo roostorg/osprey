@@ -119,6 +119,13 @@ def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> Non
         ('pip install requests #reqeusts', ['pypi:requests']),  # '#' starting a word is still a comment
         ('npm i express-', ['npm:express-']),  # trailing hyphen is part of the name
         ('npm i lodash_', ['npm:lodash_']),
+        # Third review round
+        ('pip install requests; pip install reqeusts', ['pypi:requests', 'pypi:reqeusts']),  # same line
+        ('pip install a || pip install numpys', ['pypi:a', 'pypi:numpys']),
+        ('npm i react && npm i expresss', ['npm:react', 'npm:expresss']),
+        ('pip install foo\\"; pip install reqeusts', ['pypi:foo', 'pypi:reqeusts']),  # escaped quote
+        ("pip install it\\'s; pip install reqeusts", ['pypi:it', 'pypi:reqeusts']),
+        ('pip install "a\\"b, c" requests', ['pypi:a', 'pypi:requests']),  # escape inside double quotes
     ],
 )
 def test_extract_package_installs_edge_cases(text: str, expected: list[str]) -> None:

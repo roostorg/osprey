@@ -16,10 +16,11 @@ from osprey.engine.executor.execution_context import ExecutionContext
 from osprey.engine.udf.arguments import ArgumentsBase
 from osprey.engine.udf.base import UDFBase
 
-# Install commands. The regex takes the rest of the line; _command_args then cuts it at the
-# first unquoted shell operator, comment or prose comma (see there). Redirections are handled
-# per token, since < and > also appear in quoted version ranges.
-_ARGS = r'([^\n]+)'
+# Install commands. The regex looks ahead at the rest of the line without consuming it, so a
+# second install command later on the same line is still found; _command_args then cuts the
+# arguments at the first unquoted shell operator, comment or prose comma (see there).
+# Redirections are handled per token, since < and > also appear in quoted version ranges.
+_ARGS = r'(?=([^\n]+))'
 _SHELL_OPERATORS = ';&|`'
 _REDIRECTION = re.compile(r'^[0-9&]*[<>]')
 _INSTALL_COMMANDS = [
@@ -93,10 +94,18 @@ def _command_args(rest: str) -> str:
     Outside quotes, the arguments end at a shell operator, at a `#` that starts a word (a
     comment; `#` inside a word, like a URL fragment, stays), or at a comma followed by
     whitespace (prose: "pip install foo, then ..."). Inside quotes none of these apply, so
-    "requests>=2, <3" stays one argument.
+    "requests>=2, <3" stays one argument. A backslash escapes the next character outside
+    quotes and inside double quotes (as in sh), so \\" or \\' does not open or close a quote.
     """
     quote = ''
+    escaped = False
     for i, ch in enumerate(rest):
+        if escaped:
+            escaped = False
+            continue
+        if ch == '\\' and quote != "'":  # no escapes inside single quotes
+            escaped = True
+            continue
         if quote:
             if ch == quote:
                 quote = ''
