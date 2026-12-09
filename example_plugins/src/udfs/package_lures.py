@@ -16,19 +16,17 @@ from osprey.engine.executor.execution_context import ExecutionContext
 from osprey.engine.udf.arguments import ArgumentsBase
 from osprey.engine.udf.base import UDFBase
 
-# Install commands. The regex looks ahead at the rest of the line without consuming it, so a
-# second install command later on the same line is still found; _command_args then cuts the
-# arguments at the first unquoted shell operator, comment or prose comma (see there).
+# Install commands. Each line is split once into shell command segments (see _segments), and
+# each segment is searched for one install command whose arguments run to the segment's end.
 # Redirections are handled per token, since < and > also appear in quoted version ranges.
-_ARGS = r'(?=([^\n]+))'
 _SHELL_OPERATORS = ';&|`'
 _REDIRECTION = re.compile(r'^[0-9&]*[<>]')
 _INSTALL_COMMANDS = [
-    ('pypi', re.compile(r'\b(?:python3?\s+-m\s+)?pip3?\s+install\s+' + _ARGS, re.IGNORECASE)),
-    ('pypi', re.compile(r'\b(?:uv\s+pip\s+install|uv\s+add|poetry\s+add)\s+' + _ARGS, re.IGNORECASE)),
+    ('pypi', re.compile(r'\b(?:python3?\s+-m\s+)?pip3?\s+install\s+', re.IGNORECASE)),
+    ('pypi', re.compile(r'\b(?:uv\s+pip\s+install|uv\s+add|poetry\s+add)\s+', re.IGNORECASE)),
     (
         'npm',
-        re.compile(r'\b(?:npm\s+(?:install|i|add)|yarn\s+add|pnpm\s+(?:add|install|i))\s+' + _ARGS, re.IGNORECASE),
+        re.compile(r'\b(?:npm\s+(?:install|i|add)|yarn\s+add|pnpm\s+(?:add|install|i))\s+', re.IGNORECASE),
     ),
 ]
 # Registry links. The host must start the URL (or follow a scheme), so evilpypi.org doesn't match.
@@ -88,37 +86,59 @@ def _clean(ecosystem: str, name: str) -> str:
     return name.rstrip('.') if ecosystem == 'npm' else name
 
 
-def _command_args(rest: str) -> str:
-    """Cut an install command's arguments where the command ends, honouring shell quoting.
+def _segments(line: str) -> list[tuple[int, str, list[bool]]]:
+    """Split one line into shell command segments in a single pass, honouring quoting.
 
-    Outside quotes, the arguments end at a shell operator, at a `#` that starts a word (a
-    comment; `#` inside a word, like a URL fragment, stays), or at a comma followed by
-    whitespace (prose: "pip install foo, then ..."). Inside quotes none of these apply, so
-    "requests>=2, <3" stays one argument. A backslash escapes the next character outside
-    quotes and inside double quotes (as in sh), so \\" or \\' does not open or close a quote.
+    Outside quotes, a segment ends at a shell operator or at a comma followed by whitespace
+    (prose: "pip install foo, then ..."), and a `#` that starts a word ends the line (a
+    comment; `#` inside a word, like a URL fragment, stays). Inside quotes none of these
+    apply, so "requests>=2, <3" stays one argument. A backslash escapes the next character
+    outside quotes and inside double quotes (as in sh), so \\" or \\' does not open or close
+    a quote. Each segment comes with its offset in the line and, per character, whether it
+    sits inside quotes, so commands quoted as arguments are not picked up.
     """
+    segments: list[tuple[int, str, list[bool]]] = []
+    start = 0
+    quoted: list[bool] = []
     quote = ''
     escaped = False
-    for i, ch in enumerate(rest):
+
+    def close(end: int) -> None:
+        if end > start:
+            segments.append((start, line[start:end], quoted[: end - start]))
+
+    for i, ch in enumerate(line):
         if escaped:
             escaped = False
-            continue
-        if ch == '\\' and quote != "'":  # no escapes inside single quotes
+        elif ch == '\\' and quote != "'":  # no escapes inside single quotes
             escaped = True
-            continue
-        if quote:
+        elif quote:
             if ch == quote:
                 quote = ''
-            continue
-        if ch in '\'"':
+        elif ch in '\'"':
             quote = ch
-        elif ch in _SHELL_OPERATORS:
-            return rest[:i]
-        elif ch == '#' and (i == 0 or rest[i - 1].isspace()):
-            return rest[:i]
-        elif ch == ',' and (i + 1 == len(rest) or rest[i + 1].isspace()):
-            return rest[:i]
-    return rest
+        elif ch == '#' and (i == 0 or line[i - 1].isspace()):
+            close(i)
+            return segments
+        elif ch in _SHELL_OPERATORS or (ch == ',' and (i + 1 == len(line) or line[i + 1].isspace())):
+            close(i)
+            start, quoted = i + 1, []
+            continue
+        quoted.append(bool(quote) and ch != quote)
+    close(len(line))
+    return segments
+
+
+def _install_command(segment: str, quoted: list[bool]) -> tuple[str, int, str] | None:
+    """The first install command in a segment that starts outside quotes: ecosystem, offset, args."""
+    best: tuple[str, int, str] | None = None
+    for ecosystem, pattern in _INSTALL_COMMANDS:
+        for match in pattern.finditer(segment):
+            if not quoted[match.start()]:
+                if best is None or match.start() < best[1]:
+                    best = (ecosystem, match.start(), segment[match.end() :])
+                break
+    return best
 
 
 def _tokens(args: str) -> list[str]:
@@ -161,10 +181,15 @@ def _names_from_args(ecosystem: str, args: str) -> list[str]:
 def extract_package_installs(text: str) -> list[str]:
     """Packages a message tells people to install, as `<ecosystem>:<normalized name>`, in order, deduplicated."""
     found: list[tuple[int, str]] = []
-    for ecosystem, pattern in _INSTALL_COMMANDS:
-        for match in pattern.finditer(text):
-            names = _names_from_args(ecosystem, _command_args(match.group(1)))
-            found += [(match.start(), f'{ecosystem}:{normalize(ecosystem, n)}') for n in names]
+    line_start = 0
+    for line in text.split('\n'):
+        for offset, segment, quoted in _segments(line):
+            command = _install_command(segment, quoted)
+            if command:
+                ecosystem, position, args = command
+                where = line_start + offset + position
+                found += [(where, f'{ecosystem}:{normalize(ecosystem, n)}') for n in _names_from_args(ecosystem, args)]
+        line_start += len(line) + 1
     for ecosystem, pattern in _REGISTRY_LINKS:
         for match in pattern.finditer(text):
             name = _clean(ecosystem, match.group(1)).rstrip('.')

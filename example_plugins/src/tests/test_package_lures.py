@@ -126,6 +126,11 @@ def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> Non
         ('pip install foo\\"; pip install reqeusts', ['pypi:foo', 'pypi:reqeusts']),  # escaped quote
         ("pip install it\\'s; pip install reqeusts", ['pypi:it', 'pypi:reqeusts']),
         ('pip install "a\\"b, c" requests', ['pypi:a', 'pypi:requests']),  # escape inside double quotes
+        # Fourth review round: commands inside comments or quotes are not commands
+        ('pip install requests # pip install reqeusts', ['pypi:requests']),
+        ('pip install --target "pip install reqeusts" requests', ['pypi:requests']),
+        ('echo "npm i expresss"; npm i express', ['npm:express']),
+        ('line one\npip install requests # npm i expresss\nnpm i react', ['pypi:requests', 'npm:react']),
     ],
 )
 def test_extract_package_installs_edge_cases(text: str, expected: list[str]) -> None:
@@ -138,3 +143,13 @@ def test_extract_package_installs_edge_cases(text: str, expected: list[str]) -> 
 )
 def test_legitimate_neighbours_are_not_flagged(package: str) -> None:
     assert typosquat_target(package) is None
+
+
+def test_extract_package_installs_is_linear_in_input_size() -> None:
+    """Many commands on one line: each is scanned once (review: the lookahead was quadratic)."""
+    import time
+
+    text = 'pip install a; ' * 16_000  # 240,000 characters
+    started = time.perf_counter()
+    assert extract_package_installs(text) == ['pypi:a']
+    assert time.perf_counter() - started < 1.0
