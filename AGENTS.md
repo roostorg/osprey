@@ -84,6 +84,19 @@ Don't reach for `docker compose down` directly: without `-p osprey-test` compose
 the project name from the directory, which is the *dev* stack, and tears that down
 instead.
 
+Coverage (CI uploads these to [Codecov](https://app.codecov.io/gh/roostorg/osprey), one flag per suite; config in `codecov.yml`, coverage.py settings under `[tool.coverage.run]` in `pyproject.toml`). Write the worker report into `/tmp/test-results`, the directory mounted into the test container:
+
+```bash
+mkdir -p /tmp/test-results
+# The test image bakes in uv.lock and the pyproject.toml files; rebuild it after any of them change
+docker compose -p osprey-test -f docker-compose.yaml -f docker-compose.test.yaml --profile test build test_runner
+./run-tests.sh --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml --cov-report=term   # worker flag
+uv run pytest osprey_async_worker --cov=osprey_async_worker --cov-report=xml --cov-report=term                # async-worker flag
+( cd osprey_ui && pnpm run test:coverage )                                                                     # ui flag; lcov in osprey_ui/coverage/
+```
+
+Keep the `osprey_worker` and `osprey_async_worker` runs separate: one pytest session over both fails with conftest conflicts.
+
 Python lint / format / type-check (no Docker needed):
 
 ```bash
@@ -152,6 +165,7 @@ CI runs entirely via GitHub Actions on `pull_request` and `push` to `main`. Each
 uv sync --dev
 uv run pre-commit install --install-hooks
 SKIP=prettier-osprey-ui uv run pre-commit run --show-diff-on-failure --color=always --all-files
+uv run pytest -q osprey_async_worker --cov=osprey_async_worker --cov-report=xml
 uv tool run fawltydeps --check-unused --pyenv .venv
 
 # code-quality.yml → ui-quality (CI `working-directory: osprey_ui`)
@@ -160,7 +174,7 @@ uv tool run fawltydeps --check-unused --pyenv .venv
   pnpm run format:check
   pnpm run lint
   pnpm run typecheck
-  pnpm run test
+  pnpm run test:coverage
   pnpm run build )
 
 # code-quality.yml → rust-quality (CI `working-directory: osprey_coordinator`)
@@ -172,8 +186,10 @@ uv tool run fawltydeps --check-unused --pyenv .venv
   cargo build --verbose
   cargo test --verbose )
 
-# integration-tests.yml
-./run-tests.sh
+# integration-tests.yml (CI builds fresh images first; locally, rebuild the test image
+# with the `build test_runner` line under Testing before this step)
+mkdir -p /tmp/test-results
+./run-tests.sh --junitxml=/tmp/test-results/junit-pytest.xml --cov=osprey_worker --cov-report=xml:/tmp/test-results/coverage-worker.xml
 ```
 
 `mdbook.yml`, `publish-coordinator-image.yml`, and `release-osprey-rpc.yml` are release/deploy workflows — do not modify without human approval (see "Human-approval-required actions" below).
