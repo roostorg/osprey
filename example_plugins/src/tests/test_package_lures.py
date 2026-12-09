@@ -131,6 +131,12 @@ def test_udfs_in_sml(execute: ExecuteFunction, text: str, expected: bool) -> Non
         ('pip install --target "pip install reqeusts" requests', ['pypi:requests']),
         ('echo "npm i expresss"; npm i express', ['npm:express']),
         ('line one\npip install requests # npm i expresss\nnpm i react', ['pypi:requests', 'npm:react']),
+        # Fifth review round: prose apostrophes are not shell quotes
+        ("don't worry, just run pip install reqeusts", ['pypi:reqeusts']),
+        ("it's easy: pip install numpys", ['pypi:numpys']),
+        ("the 'pip install reqeusts' command", []),  # a real quoted span is still a quoted span
+        ("run 'pip install reqeusts", ['pypi:reqeusts']),  # quote never closes: literal
+        ('\'a "b pip install reqeusts', ['pypi:reqeusts']),  # two unclosed quotes: quoting ignored
     ],
 )
 def test_extract_package_installs_edge_cases(text: str, expected: list[str]) -> None:

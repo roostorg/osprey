@@ -86,21 +86,13 @@ def _clean(ecosystem: str, name: str) -> str:
     return name.rstrip('.') if ecosystem == 'npm' else name
 
 
-def _segments(line: str) -> list[tuple[int, str, list[bool]]]:
-    """Split one line into shell command segments in a single pass, honouring quoting.
-
-    Outside quotes, a segment ends at a shell operator or at a comma followed by whitespace
-    (prose: "pip install foo, then ..."), and a `#` that starts a word ends the line (a
-    comment; `#` inside a word, like a URL fragment, stays). Inside quotes none of these
-    apply, so "requests>=2, <3" stays one argument. A backslash escapes the next character
-    outside quotes and inside double quotes (as in sh), so \\" or \\' does not open or close
-    a quote. Each segment comes with its offset in the line and, per character, whether it
-    sits inside quotes, so commands quoted as arguments are not picked up.
-    """
+def _lex(line: str, quotes: bool, literal: int) -> tuple[list[tuple[int, str, list[bool]]], int]:
+    """One pass of _segments. Returns the segments and the index of an unclosed quote (-1 if none)."""
     segments: list[tuple[int, str, list[bool]]] = []
     start = 0
     quoted: list[bool] = []
     quote = ''
+    opened_at = -1
     escaped = False
 
     def close(end: int) -> None:
@@ -115,17 +107,40 @@ def _segments(line: str) -> list[tuple[int, str, list[bool]]]:
         elif quote:
             if ch == quote:
                 quote = ''
-        elif ch in '\'"':
-            quote = ch
+        elif ch in '\'"' and quotes and i != literal and not (ch == "'" and i > 0 and line[i - 1].isalnum()):
+            quote, opened_at = ch, i  # an apostrophe inside a word (don't, it's) is not a quote
         elif ch == '#' and (i == 0 or line[i - 1].isspace()):
             close(i)
-            return segments
+            return segments, -1
         elif ch in _SHELL_OPERATORS or (ch == ',' and (i + 1 == len(line) or line[i + 1].isspace())):
             close(i)
             start, quoted = i + 1, []
             continue
         quoted.append(bool(quote) and ch != quote)
     close(len(line))
+    return segments, opened_at if quote else -1
+
+
+def _segments(line: str) -> list[tuple[int, str, list[bool]]]:
+    """Split one line into shell command segments, honouring quoting.
+
+    Outside quotes, a segment ends at a shell operator or at a comma followed by whitespace
+    (prose: "pip install foo, then ..."), and a `#` that starts a word ends the line (a
+    comment; `#` inside a word, like a URL fragment, stays). Inside quotes none of these
+    apply, so "requests>=2, <3" stays one argument. A backslash escapes the next character
+    outside quotes and inside double quotes (as in sh), so \\" or \\' does not open or close
+    a quote. Each segment comes with its offset in the line and, per character, whether it
+    sits inside quotes, so commands quoted as arguments are not picked up.
+
+    Text is often prose, not shell: an apostrophe inside a word never opens a quote, and a
+    quote still open at the end of the line is read as a literal character (then, if that
+    leaves another one open, quoting is ignored for the line). At most three linear passes.
+    """
+    segments, unclosed = _lex(line, quotes=True, literal=-1)
+    if unclosed >= 0:
+        segments, still = _lex(line, quotes=True, literal=unclosed)
+        if still >= 0:
+            segments, _ = _lex(line, quotes=False, literal=-1)
     return segments
 
 
