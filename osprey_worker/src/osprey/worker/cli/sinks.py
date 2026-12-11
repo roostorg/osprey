@@ -37,7 +37,6 @@ from osprey.worker.lib.bulk_label import TaskStatus
 from osprey.worker.lib.config import Config
 from osprey.worker.lib.osprey_engine import bootstrap_engine, bootstrap_engine_with_helpers, get_sources_provider
 from osprey.worker.lib.osprey_shared.logging import get_logger
-from osprey.worker.lib.publisher import make_publisher
 from osprey.worker.lib.singletons import CONFIG, LABELS_PROVIDER
 from osprey.worker.lib.storage import postgres
 from osprey.worker.lib.storage.bigtable import osprey_bigtable
@@ -261,12 +260,8 @@ def run_bulk_label_sink(pooled: bool) -> None:
 
     engine = bootstrap_engine()
 
-    analytics_pubsub_project_id = config.get_str('PUBSUB_DATA_PROJECT_ID', 'osprey-dev')
-    analytics_pubsub_topic_id = config.get_str('PUBSUB_ANALYTICS_EVENT_TOPIC_ID', 'osprey-analytics')
-    analytics_publisher = make_publisher(analytics_pubsub_project_id, analytics_pubsub_topic_id)
-
     def factory() -> BulkLabelSink:
-        # NOTE: It's very important the input stream is created per-webhook sink
+        # NOTE: It's very important the input stream is created per bulk label sink
         postgres_source = PostgresInputStream(BulkLabelTask, tags=['sink:bulklabelsink'])
         labels_provider = LABELS_PROVIDER.instance()
         if not labels_provider:
@@ -275,7 +270,6 @@ def run_bulk_label_sink(pooled: bool) -> None:
             input_stream=postgres_source,
             labels_provider=labels_provider,
             engine=engine,
-            analytics_publisher=analytics_publisher,
         )
 
     if pooled:
@@ -297,18 +291,10 @@ def run_bulk_label_sink(pooled: bool) -> None:
 @click.option('--include-ids-from-file', type=click.File('r'))
 def rollback_bulk_label_effects(ctx: click.Context, task_id: int, include_ids_from_file: TextIO | None = None) -> None:
     # TODO: Clean up this copy pasta.
-    config = init_config()
+    init_config()
     postgres.init_from_config('osprey_db')
 
     engine = bootstrap_engine()
-
-    analytics_pubsub_project_id = config.get_str('PUBSUB_DATA_PROJECT_ID', 'osprey-dev')
-    analytics_pubsub_topic_id = config.get_str('PUBSUB_ANALYTICS_EVENT_TOPIC_ID', 'osprey-analytics')
-    analytics_publisher = make_publisher(analytics_pubsub_project_id, analytics_pubsub_topic_id)
-
-    osprey_webhook_pubsub_project = config.get_str('PUBSUB_OSPREY_WEBHOOKS_PROJECT_ID', 'osprey-dev')
-    osprey_webhook_pubsub_topic = config.get_str('PUBSUB_OSPREY_WEBHOOKS_TOPIC_ID', 'osprey-webhooks')
-    webhooks_publisher = make_publisher(osprey_webhook_pubsub_project, osprey_webhook_pubsub_topic)
 
     task = BulkLabelTask.get_one(task_id)
     if task is None:
@@ -328,11 +314,7 @@ def rollback_bulk_label_effects(ctx: click.Context, task_id: int, include_ids_fr
         include_ids = {line.strip() for line in include_ids_from_file}
         include_ids.discard('')
 
-    try:
-        BulkLabelSink.rollback_task_effects(engine, analytics_publisher, webhooks_publisher, task, include_ids)
-    finally:
-        analytics_publisher.stop()
-        webhooks_publisher.stop()
+    BulkLabelSink.rollback_task_effects(engine, task, include_ids)
 
 
 def _bootstrap_pubsub() -> None:
