@@ -3,3 +3,7 @@ labels:
     valid_for: [User]
     connotation: positive
     description: testing label
+  pushed_typosquat_package:
+    valid_for: [User]
+    connotation: negative
+    description: Posted install instructions for a package that imitates a popular one
