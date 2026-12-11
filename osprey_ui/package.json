@@ -38,7 +38,7 @@
     "@rsbuild/core": "2.0.1",
     "@rsbuild/plugin-react": "1.4.6",
     "@rsbuild/plugin-sass": "1.5.1",
-    "@rstest/core": "0.9.9",
+    "@rstest/core": "0.12.6",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/classnames": "2.3.4",
