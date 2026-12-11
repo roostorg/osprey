@@ -20,7 +20,7 @@
     "file-saver": "2.0.1",
     "glob-to-regexp": "0.4.1",
     "highlight.js": "10.7.3",
-    "history": "4.7.2",
+    "history": "4.10.1",
     "invariant": "2.2.4",
     "lodash": "4.18.1",
     "rc-select": "11.3.3",
