@@ -46,7 +46,6 @@ class BulkLabelSinkAndMocks:
     heartbeat_mock: MagicMock
     release_mock: MagicMock
     labels_provider_mock: MagicMock
-    analytics_mock: MagicMock
 
 
 def create_bulk_label_sink_with_single_task(
@@ -86,10 +85,8 @@ def create_bulk_label_sink_with_single_task(
     )
     heartbeat_mock = MagicMock()
     release_mock = MagicMock()
-    analytics_mock = MagicMock()
     setattr(task, 'heartbeat', heartbeat_mock)
     setattr(task, 'release', release_mock)
-    setattr(BulkLabelSink, '_send_bulk_job_analytics', analytics_mock)
 
     provider = StaticSourcesProvider(sources=Sources.from_dict({'main.sml': "UserId = Entity(type='User', id='1')"}))
     udf_registry, _ = bootstrap_udfs()
@@ -101,7 +98,6 @@ def create_bulk_label_sink_with_single_task(
     bulk_label_sink = BulkLabelSink(
         StaticInputStream([task]),
         labels_provider=labels_provider_mock,
-        analytics_publisher=MagicMock(),
         engine=engine,
     )
 
@@ -111,7 +107,6 @@ def create_bulk_label_sink_with_single_task(
         heartbeat_mock=heartbeat_mock,
         release_mock=release_mock,
         labels_provider_mock=labels_provider_mock,
-        analytics_mock=analytics_mock,
     )
 
 
@@ -155,7 +150,6 @@ def test_bulk_label_golden_path() -> None:
             call(status=TaskStatus.LABELLING, new_entity_count=_TASK_TOTAL_VALID_ENTITIES),
         ]
     )
-    sink_and_mocks.analytics_mock.assert_called_once()
 
 
 def test_bulk_label_retries() -> None:
@@ -169,7 +163,6 @@ def test_bulk_label_retries() -> None:
         status=TaskStatus.COLLECTING, new_entity_count=0, claim_until_seconds=DEFAULT_BULK_LABEL_COLLECTING_HEARTBEAT
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.RETRYING, result=repr(exc))
-    sink_and_mocks.analytics_mock.assert_not_called()
 
 
 def test_bulk_label_fails() -> None:
@@ -183,7 +176,6 @@ def test_bulk_label_fails() -> None:
         status=TaskStatus.COLLECTING, new_entity_count=0, claim_until_seconds=DEFAULT_BULK_LABEL_COLLECTING_HEARTBEAT
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.FAILED, result=repr(exc))
-    sink_and_mocks.analytics_mock.assert_not_called()
 
 
 def test_bulk_label_golden_path_exclude_ids() -> None:
@@ -218,7 +210,6 @@ def test_bulk_label_golden_path_exclude_ids() -> None:
         ]
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.COMPLETE)
-    sink_and_mocks.analytics_mock.assert_called_once()
 
 
 def test_bulk_label_entity_mismatch() -> None:
@@ -231,7 +222,6 @@ def test_bulk_label_entity_mismatch() -> None:
         status=TaskStatus.COLLECTING, new_entity_count=0, claim_until_seconds=DEFAULT_BULK_LABEL_COLLECTING_HEARTBEAT
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.FAILED, result=repr(exc))
-    sink_and_mocks.analytics_mock.assert_not_called()
 
 
 # Test bulk label bypasses entity mismatch check for 0 expected entities and builds correct query limit
@@ -264,7 +254,6 @@ def test_bulk_label_no_limit() -> None:
         ]
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.COMPLETE)
-    sink_and_mocks.analytics_mock.assert_called_once()
 
 
 def test_bulk_label_no_limit_multiple_queries() -> None:
@@ -316,4 +305,3 @@ def test_bulk_label_no_limit_multiple_queries() -> None:
         ]
     )
     sink_and_mocks.release_mock.assert_called_once_with(status=TaskStatus.COMPLETE)
-    sink_and_mocks.analytics_mock.assert_called_once()
