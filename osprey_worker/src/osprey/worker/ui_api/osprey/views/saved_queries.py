@@ -2,7 +2,7 @@ from http.client import BAD_REQUEST, NO_CONTENT
 from typing import Any
 
 from flask import Blueprint, Response, abort, jsonify, request
-from osprey.worker.lib.storage.queries import Query, SavedQuery, SortOrder
+from osprey.worker.lib.storage.queries import Query, SavedQuery
 from osprey.worker.ui_api.osprey.lib.abilities import (
     CanCreateAndEditSavedQueries,
     CanViewSavedQueries,
@@ -10,23 +10,24 @@ from osprey.worker.ui_api.osprey.lib.abilities import (
 )
 
 from ..lib.auth import get_current_user_email
+from ..lib.marshal import marshal_with
+from ..validators.queries import CreateSavedQueryRequest, UpdateSavedQueryRequest
 
 blueprint = Blueprint('saved-queries', __name__)
 
 
 @blueprint.route('/saved-queries', methods=['POST'])
 @require_ability(CanCreateAndEditSavedQueries)
-def create_saved_query() -> Any:
-    request_data = request.get_json()
-
-    query = Query.get_one_with_id(request_data['query_id'])
+@marshal_with(CreateSavedQueryRequest)
+def create_saved_query(request_model: CreateSavedQueryRequest) -> Any:
+    query = Query.get_one_with_id(request_model.query_id)
 
     if not query:
         abort(BAD_REQUEST, 'Cannot find query to save')
 
     saved_query = SavedQuery()
     saved_query.query_id = query.id
-    saved_query.name = request_data['name']
+    saved_query.name = request_model.name
     saved_query.saved_by = get_current_user_email()
 
     saved_query.insert()
@@ -41,21 +42,24 @@ def get_saved_query(saved_query_id: int) -> Any:
 
 @blueprint.route('/saved-queries/<saved_query_id>', methods=['PATCH'])
 @require_ability(CanCreateAndEditSavedQueries)
-def update_saved_query(saved_query_id: int) -> Any:
-    request_data = request.get_json()
-    saved_query = SavedQuery.get_one_with_id(saved_query_id)
+@marshal_with(UpdateSavedQueryRequest)
+def update_saved_query(request_model: UpdateSavedQueryRequest) -> Any:
+    saved_query = SavedQuery.get_one_with_id(request_model.saved_query_id)
+    if not saved_query:
+        abort(BAD_REQUEST, 'Saved query not found')
 
-    saved_query.name = request_data['name']
-    updated_query_data = request_data.get('query')
+    saved_query.name = request_model.name
+    updated_query_data = request_model.query
 
-    if updated_query_data:
+    if updated_query_data is not None:
         query = Query()
         query.parent_id = saved_query.query_id
         query.executed_by = get_current_user_email()
-        query.query_filter = updated_query_data['query_filter']
-        query.date_range = updated_query_data['date_range']
-        query.top_n = updated_query_data['top_n']
-        query.sort_order = updated_query_data.get('sort_order', SortOrder.DESCENDING)
+        query.query_filter = updated_query_data.query_filter
+        # DateTimeRangeType is unstubbed, so mypy sees the column as Column[Any].
+        query.date_range = updated_query_data.date_range  # type: ignore[assignment]
+        query.top_n = updated_query_data.top_n
+        query.sort_order = updated_query_data.sort_order
 
         saved_query.update_with_query(query)
     else:
