@@ -172,6 +172,13 @@ uv tool run fawltydeps --check-unused --pyenv .venv
   cargo build --verbose
   cargo test --verbose )
 
+# docker-build.yml (builds each image whose inputs changed; no push)
+# The path patterns in its `changes` job must stay in sync with each Dockerfile's ADD/COPY lines.
+docker build -f osprey_worker/Dockerfile .
+docker build -f osprey_async_worker/Dockerfile .
+docker build -f osprey_ui/Dockerfile .
+docker build -f osprey_coordinator/Dockerfile .
+
 # integration-tests.yml
 ./run-tests.sh
 ```
