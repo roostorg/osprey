@@ -39,7 +39,7 @@ common = [
     # markupsafe 2.1.0. Pin to <2.1 until the Flask 1.x stack is upgraded.
     "markupsafe<2.1",
     "minio>=7.2.16",
-    "mmh3==3.0.0",
+    "mmh3==5.3.2",
     "msgpack==1.2.1",
     "phone-iso3166==0.3.8",
     "pluggy==1.7.0",
