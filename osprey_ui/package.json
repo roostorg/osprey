@@ -50,7 +50,7 @@
     "@types/highlight.js": "10.1.0",
     "@types/invariant": "2.2.34",
     "@types/jest": "24.9.1",
-    "@types/lodash": "4.14.159",
+    "@types/lodash": "4.17.28",
     "@types/node": "^22.19.20",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
