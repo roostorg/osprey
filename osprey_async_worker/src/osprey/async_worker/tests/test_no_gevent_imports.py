@@ -24,7 +24,6 @@ _ASYNC_WORKER_MODULES = [
     'osprey.async_worker.sinks.sink.rules_sink',
     'osprey.async_worker.sinks.sink.input_stream',
     'osprey.async_worker.lib.coordinator_input_stream',
-    'osprey.async_worker.lib.pigeon.client',
 ]
 
 # Third-party modules that legitimately import gevent (to detect monkey-patching).

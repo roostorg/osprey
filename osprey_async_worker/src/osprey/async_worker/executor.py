@@ -18,7 +18,6 @@ import sentry_sdk
 from ddtrace import tracer
 from ddtrace.span import Span as TracerSpan
 from osprey.async_worker.adaptor.interfaces import AsyncBatchableUDFBase, AsyncUDFBase
-from osprey.async_worker.lib.pigeon.exceptions import RPCException
 from osprey.engine.ast.grammar import ASTNode
 from osprey.engine.executor.custom_extracted_features import (
     ActionIdExtractedFeature,
@@ -106,8 +105,6 @@ def _record_udf_metric(
         metrics.increment('udf_execution', tags=metric_tags + ['exc_name:none', 'result:success'])
     elif not _is_spammy_exception(caught_exception):
         exc_name = caught_exception.__class__.__name__
-        if isinstance(caught_exception, RPCException):
-            exc_name = exc_name + f'.{caught_exception.code().name.lower()}'
         metrics.increment(
             'udf_execution',
             tags=metric_tags + [f'exc_name:{exc_name}', 'result:unexpected_failure'],
@@ -318,8 +315,6 @@ async def _execute_async_batch(
                     error_info_.append(NodeErrorInfo(result.value, node))
                 if not _is_spammy_exception(result.value):
                     exc_name = result.value.__class__.__name__
-                    if isinstance(result.value, RPCException):
-                        exc_name = exc_name + f'.{result.value.code().name.lower()}'
                     metrics.increment(
                         'udf_execution',
                         tags=metric_tags
