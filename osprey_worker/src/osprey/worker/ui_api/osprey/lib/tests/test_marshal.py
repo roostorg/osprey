@@ -11,6 +11,7 @@ The app here is a bare `Flask`, not the osprey one: none of this needs a databas
 engine, or an authenticated user.
 """
 
+from enum import Enum
 from typing import Any
 
 import pytest
@@ -44,6 +45,20 @@ class _AddressedByUrl(BaseModel, ViewArgAndOptionalJsonBodyMarshaller):
 
     thing_id: int
     name: str = 'unset'
+
+
+class _Colour(Enum):
+    RED = 'RED'
+
+
+class _WithEnum(BaseModel, JsonBodyMarshaller):
+    colour: _Colour
+
+
+@app.route('/enum', methods=['POST'])
+@marshal_with(_WithEnum)
+def _enum_view(model: _WithEnum) -> object:
+    return jsonify({'colour': model.colour.value})
 
 
 @app.route('/body', methods=['POST'])
@@ -229,3 +244,12 @@ def test_entity_overrides_survive_the_druid_query_base() -> None:
     MRO, so the query-string entity still overrides an `entity` key sent in the body.
     """
     assert EventCountsByFeatureForEntityQuery.overrides.__func__ is EntityMarshaller.overrides.__func__
+
+
+def test_a_validation_error_on_an_enum_field_is_a_400() -> None:
+    """pydantic puts the enum's members in the error's `ctx`; encoding them must not 500."""
+    with app.test_client() as client:
+        res = client.post('/enum', json={'colour': 'BLUE'})
+
+    assert res.status_code == 400, res.data
+    assert res.json[0]['loc'] == ['colour']
